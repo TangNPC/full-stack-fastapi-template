@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import { UsersService, type UserUpdateMe } from "@/client"
+import { type AuthUpdateProfileData, AuthService } from "@/client"
 import { Button } from "@/components/ui/button"
 import {
   Form,
@@ -22,8 +22,9 @@ import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
 
 const formSchema = z.object({
-  full_name: z.string().max(30).optional(),
-  email: z.email({ message: "Invalid email address" }),
+  first_name: z.string().max(30).optional(),
+  last_name: z.string().max(30).optional(),
+  email: z.string().email({ message: "Invalid email address" }),
 })
 
 type FormData = z.infer<typeof formSchema>
@@ -39,8 +40,9 @@ const UserInformation = () => {
     mode: "onBlur",
     criteriaMode: "all",
     defaultValues: {
-      full_name: currentUser?.full_name ?? undefined,
-      email: currentUser?.email,
+      first_name: currentUser?.first_name ?? "",
+      last_name: currentUser?.last_name ?? "",
+      email: currentUser?.email ?? "",
     },
   })
 
@@ -49,8 +51,8 @@ const UserInformation = () => {
   }
 
   const mutation = useMutation({
-    mutationFn: (data: UserUpdateMe) =>
-      UsersService.updateUserMe({ requestBody: data }),
+    mutationFn: (data: AuthUpdateProfileData) =>
+      AuthService.updateProfile(data),
     onSuccess: () => {
       showSuccessToast("User updated successfully")
       toggleEditMode()
@@ -62,17 +64,11 @@ const UserInformation = () => {
   })
 
   const onSubmit = (data: FormData) => {
-    const updateData: UserUpdateMe = {}
-
-    // only include fields that have changed
-    if (data.full_name !== currentUser?.full_name) {
-      updateData.full_name = data.full_name
-    }
-    if (data.email !== currentUser?.email) {
-      updateData.email = data.email
-    }
-
-    mutation.mutate(updateData)
+    mutation.mutate({
+      email: data.email,
+      firstName: data.first_name,
+      lastName: data.last_name,
+    })
   }
 
   const onCancel = () => {
@@ -90,11 +86,11 @@ const UserInformation = () => {
         >
           <FormField
             control={form.control}
-            name="full_name"
+            name="first_name"
             render={({ field }) =>
               editMode ? (
                 <FormItem>
-                  <FormLabel>Full name</FormLabel>
+                  <FormLabel>First name</FormLabel>
                   <FormControl>
                     <Input type="text" {...field} />
                   </FormControl>
@@ -102,7 +98,7 @@ const UserInformation = () => {
                 </FormItem>
               ) : (
                 <FormItem>
-                  <FormLabel>Full name</FormLabel>
+                  <FormLabel>First name</FormLabel>
                   <p
                     className={cn(
                       "py-2 truncate max-w-sm",
@@ -115,7 +111,33 @@ const UserInformation = () => {
               )
             }
           />
-
+          <FormField
+            control={form.control}
+            name="last_name"
+            render={({ field }) =>
+              editMode ? (
+                <FormItem>
+                  <FormLabel>Last name</FormLabel>
+                  <FormControl>
+                    <Input type="text" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              ) : (
+                <FormItem>
+                  <FormLabel>Last name</FormLabel>
+                  <p
+                    className={cn(
+                      "py-2 truncate max-w-sm",
+                      !field.value && "text-muted-foreground",
+                    )}
+                  >
+                    {field.value || "N/A"}
+                  </p>
+                </FormItem>
+              )
+            }
+          />
           <FormField
             control={form.control}
             name="email"
@@ -136,7 +158,6 @@ const UserInformation = () => {
               )
             }
           />
-
           <div className="flex gap-3">
             {editMode ? (
               <>

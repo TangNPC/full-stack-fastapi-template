@@ -96,7 +96,7 @@ services:
   frontend:
     restart: "no"
     ports:
-      - "5173:80"
+      - "5174:80"
     build:
       context: .
       dockerfile: frontend/Dockerfile

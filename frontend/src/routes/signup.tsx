@@ -22,8 +22,8 @@ import useAuth, { isLoggedIn } from "@/hooks/useAuth"
 
 const formSchema = z
   .object({
-    email: z.email(),
-    full_name: z.string().min(1, { message: "Full Name is required" }),
+    username: z.string().min(1, { message: "Username is required" }),
+    email: z.string().email().optional().or(z.literal("")),
     password: z
       .string()
       .min(1, { message: "Password is required" })
@@ -64,8 +64,8 @@ function SignUp() {
     mode: "onBlur",
     criteriaMode: "all",
     defaultValues: {
+      username: "",
       email: "",
-      full_name: "",
       password: "",
       confirm_password: "",
     },
@@ -93,14 +93,14 @@ function SignUp() {
           <div className="grid gap-4">
             <FormField
               control={form.control}
-              name="full_name"
+              name="username"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Full Name</FormLabel>
+                  <FormLabel>Username</FormLabel>
                   <FormControl>
                     <Input
-                      data-testid="full-name-input"
-                      placeholder="User"
+                      data-testid="username-input"
+                      placeholder="Enter your username"
                       type="text"
                       {...field}
                     />
@@ -115,7 +115,7 @@ function SignUp() {
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Email</FormLabel>
+                  <FormLabel>Email (optional)</FormLabel>
                   <FormControl>
                     <Input
                       data-testid="email-input"

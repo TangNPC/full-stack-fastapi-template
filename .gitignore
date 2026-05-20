@@ -1,7 +1,40 @@
+# IDE
 .vscode/*
 !.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+
+# Environment
+.env
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+*.db
+.Python
+
+# Node
 node_modules/
 /test-results/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Build output
+/backend/static/
+/frontend/dist/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Lock files (project uses pnpm)
+package-lock.json
+
+# Client config (contains tokens)
+.config_rebuild.json

@@ -2,11 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 
 import {
-  type Body_login_login_access_token as AccessToken,
-  LoginService,
-  type UserPublic,
-  type UserRegister,
-  UsersService,
+  type LoginIn,
+  type AuthGetProfileResponse,
+  type UserCreate,
+  AuthService,
 } from "@/client"
 import { handleError } from "@/utils"
 import useCustomToast from "./useCustomToast"
@@ -20,15 +19,15 @@ const useAuth = () => {
   const queryClient = useQueryClient()
   const { showErrorToast } = useCustomToast()
 
-  const { data: user } = useQuery<UserPublic | null, Error>({
+  const { data: user } = useQuery<AuthGetProfileResponse | null, Error>({
     queryKey: ["currentUser"],
-    queryFn: UsersService.readUserMe,
+    queryFn: AuthService.getProfile,
     enabled: isLoggedIn(),
   })
 
   const signUpMutation = useMutation({
-    mutationFn: (data: UserRegister) =>
-      UsersService.registerUser({ requestBody: data }),
+    mutationFn: (data: UserCreate) =>
+      AuthService.register({ requestBody: data }),
     onSuccess: () => {
       navigate({ to: "/login" })
     },
@@ -38,10 +37,8 @@ const useAuth = () => {
     },
   })
 
-  const login = async (data: AccessToken) => {
-    const response = await LoginService.loginAccessToken({
-      formData: data,
-    })
+  const login = async (data: LoginIn) => {
+    const response = await AuthService.login({ requestBody: data })
     localStorage.setItem("access_token", response.access_token)
   }
 
@@ -58,11 +55,18 @@ const useAuth = () => {
     navigate({ to: "/login" })
   }
 
+  const hasPermission = (key: string): boolean => {
+    if (!user) return false
+    if (user.permissions && user.permissions[key] === true) return true
+    return false
+  }
+
   return {
     signUpMutation,
     loginMutation,
     logout,
     user,
+    hasPermission,
   }
 }
 

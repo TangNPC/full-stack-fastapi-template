@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useForm } from "react-hook-form"
 
-import { UsersService } from "@/client"
+import { AuthService } from "@/client"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -25,7 +25,7 @@ const DeleteConfirmation = () => {
   const { logout } = useAuth()
 
   const mutation = useMutation({
-    mutationFn: () => UsersService.deleteUserMe(),
+    mutationFn: () => AuthService.deleteProfile(),
     onSuccess: () => {
       showSuccessToast("Your account has been successfully deleted")
       logout()
@@ -58,7 +58,6 @@ const DeleteConfirmation = () => {
               undone.
             </DialogDescription>
           </DialogHeader>
-
           <DialogFooter className="mt-4">
             <DialogClose asChild>
               <Button variant="outline" disabled={mutation.isPending}>

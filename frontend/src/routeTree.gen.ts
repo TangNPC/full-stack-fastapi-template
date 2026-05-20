@@ -15,8 +15,15 @@ import { Route as RecoverPasswordRouteImport } from './routes/recover-password'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LayoutRouteImport } from './routes/_layout'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
+import { Route as LayoutYdAccountsRouteImport } from './routes/_layout/yd-accounts'
+import { Route as LayoutWorkQueueRouteImport } from './routes/_layout/work-queue'
+import { Route as LayoutSystemSettingsRouteImport } from './routes/_layout/system-settings'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
+import { Route as LayoutRolesRouteImport } from './routes/_layout/roles'
+import { Route as LayoutRemoteRouteImport } from './routes/_layout/remote'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
+import { Route as LayoutDispatchRouteImport } from './routes/_layout/dispatch'
+import { Route as LayoutAppsRouteImport } from './routes/_layout/apps'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 
 const SignupRoute = SignupRouteImport.update({
@@ -48,14 +55,49 @@ const LayoutIndexRoute = LayoutIndexRouteImport.update({
   path: '/',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutYdAccountsRoute = LayoutYdAccountsRouteImport.update({
+  id: '/yd-accounts',
+  path: '/yd-accounts',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutWorkQueueRoute = LayoutWorkQueueRouteImport.update({
+  id: '/work-queue',
+  path: '/work-queue',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutSystemSettingsRoute = LayoutSystemSettingsRouteImport.update({
+  id: '/system-settings',
+  path: '/system-settings',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutRolesRoute = LayoutRolesRouteImport.update({
+  id: '/roles',
+  path: '/roles',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutRemoteRoute = LayoutRemoteRouteImport.update({
+  id: '/remote',
+  path: '/remote',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutItemsRoute = LayoutItemsRouteImport.update({
   id: '/items',
   path: '/items',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutDispatchRoute = LayoutDispatchRouteImport.update({
+  id: '/dispatch',
+  path: '/dispatch',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutAppsRoute = LayoutAppsRouteImport.update({
+  id: '/apps',
+  path: '/apps',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutAdminRoute = LayoutAdminRouteImport.update({
@@ -65,14 +107,21 @@ const LayoutAdminRoute = LayoutAdminRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
+  '/': typeof LayoutIndexRoute
   '/login': typeof LoginRoute
   '/recover-password': typeof RecoverPasswordRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
+  '/apps': typeof LayoutAppsRoute
+  '/dispatch': typeof LayoutDispatchRoute
   '/items': typeof LayoutItemsRoute
+  '/remote': typeof LayoutRemoteRoute
+  '/roles': typeof LayoutRolesRoute
   '/settings': typeof LayoutSettingsRoute
-  '/': typeof LayoutIndexRoute
+  '/system-settings': typeof LayoutSystemSettingsRoute
+  '/work-queue': typeof LayoutWorkQueueRoute
+  '/yd-accounts': typeof LayoutYdAccountsRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -80,8 +129,15 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
+  '/apps': typeof LayoutAppsRoute
+  '/dispatch': typeof LayoutDispatchRoute
   '/items': typeof LayoutItemsRoute
+  '/remote': typeof LayoutRemoteRoute
+  '/roles': typeof LayoutRolesRoute
   '/settings': typeof LayoutSettingsRoute
+  '/system-settings': typeof LayoutSystemSettingsRoute
+  '/work-queue': typeof LayoutWorkQueueRoute
+  '/yd-accounts': typeof LayoutYdAccountsRoute
   '/': typeof LayoutIndexRoute
 }
 export interface FileRoutesById {
@@ -92,21 +148,35 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/_layout/admin': typeof LayoutAdminRoute
+  '/_layout/apps': typeof LayoutAppsRoute
+  '/_layout/dispatch': typeof LayoutDispatchRoute
   '/_layout/items': typeof LayoutItemsRoute
+  '/_layout/remote': typeof LayoutRemoteRoute
+  '/_layout/roles': typeof LayoutRolesRoute
   '/_layout/settings': typeof LayoutSettingsRoute
+  '/_layout/system-settings': typeof LayoutSystemSettingsRoute
+  '/_layout/work-queue': typeof LayoutWorkQueueRoute
+  '/_layout/yd-accounts': typeof LayoutYdAccountsRoute
   '/_layout/': typeof LayoutIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/'
     | '/login'
     | '/recover-password'
     | '/reset-password'
     | '/signup'
     | '/admin'
+    | '/apps'
+    | '/dispatch'
     | '/items'
+    | '/remote'
+    | '/roles'
     | '/settings'
-    | '/'
+    | '/system-settings'
+    | '/work-queue'
+    | '/yd-accounts'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -114,8 +184,15 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/admin'
+    | '/apps'
+    | '/dispatch'
     | '/items'
+    | '/remote'
+    | '/roles'
     | '/settings'
+    | '/system-settings'
+    | '/work-queue'
+    | '/yd-accounts'
     | '/'
   id:
     | '__root__'
@@ -125,8 +202,15 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/_layout/admin'
+    | '/_layout/apps'
+    | '/_layout/dispatch'
     | '/_layout/items'
+    | '/_layout/remote'
+    | '/_layout/roles'
     | '/_layout/settings'
+    | '/_layout/system-settings'
+    | '/_layout/work-queue'
+    | '/_layout/yd-accounts'
     | '/_layout/'
   fileRoutesById: FileRoutesById
 }
@@ -171,7 +255,7 @@ declare module '@tanstack/react-router' {
     '/_layout': {
       id: '/_layout'
       path: ''
-      fullPath: ''
+      fullPath: '/'
       preLoaderRoute: typeof LayoutRouteImport
       parentRoute: typeof rootRouteImport
     }
@@ -182,6 +266,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutIndexRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/yd-accounts': {
+      id: '/_layout/yd-accounts'
+      path: '/yd-accounts'
+      fullPath: '/yd-accounts'
+      preLoaderRoute: typeof LayoutYdAccountsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/work-queue': {
+      id: '/_layout/work-queue'
+      path: '/work-queue'
+      fullPath: '/work-queue'
+      preLoaderRoute: typeof LayoutWorkQueueRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/system-settings': {
+      id: '/_layout/system-settings'
+      path: '/system-settings'
+      fullPath: '/system-settings'
+      preLoaderRoute: typeof LayoutSystemSettingsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/settings': {
       id: '/_layout/settings'
       path: '/settings'
@@ -189,11 +294,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutSettingsRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/roles': {
+      id: '/_layout/roles'
+      path: '/roles'
+      fullPath: '/roles'
+      preLoaderRoute: typeof LayoutRolesRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/remote': {
+      id: '/_layout/remote'
+      path: '/remote'
+      fullPath: '/remote'
+      preLoaderRoute: typeof LayoutRemoteRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/items': {
       id: '/_layout/items'
       path: '/items'
       fullPath: '/items'
       preLoaderRoute: typeof LayoutItemsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/dispatch': {
+      id: '/_layout/dispatch'
+      path: '/dispatch'
+      fullPath: '/dispatch'
+      preLoaderRoute: typeof LayoutDispatchRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/apps': {
+      id: '/_layout/apps'
+      path: '/apps'
+      fullPath: '/apps'
+      preLoaderRoute: typeof LayoutAppsRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/admin': {
@@ -208,15 +341,29 @@ declare module '@tanstack/react-router' {
 
 interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
+  LayoutAppsRoute: typeof LayoutAppsRoute
+  LayoutDispatchRoute: typeof LayoutDispatchRoute
   LayoutItemsRoute: typeof LayoutItemsRoute
+  LayoutRemoteRoute: typeof LayoutRemoteRoute
+  LayoutRolesRoute: typeof LayoutRolesRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
+  LayoutSystemSettingsRoute: typeof LayoutSystemSettingsRoute
+  LayoutWorkQueueRoute: typeof LayoutWorkQueueRoute
+  LayoutYdAccountsRoute: typeof LayoutYdAccountsRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
+  LayoutAppsRoute: LayoutAppsRoute,
+  LayoutDispatchRoute: LayoutDispatchRoute,
   LayoutItemsRoute: LayoutItemsRoute,
+  LayoutRemoteRoute: LayoutRemoteRoute,
+  LayoutRolesRoute: LayoutRolesRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
+  LayoutSystemSettingsRoute: LayoutSystemSettingsRoute,
+  LayoutWorkQueueRoute: LayoutWorkQueueRoute,
+  LayoutYdAccountsRoute: LayoutYdAccountsRoute,
   LayoutIndexRoute: LayoutIndexRoute,
 }
 

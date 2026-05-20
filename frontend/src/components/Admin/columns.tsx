@@ -1,55 +1,46 @@
 import type { ColumnDef } from "@tanstack/react-table"
 
-import type { UserPublic } from "@/client"
+import type { UserWithRoleOut } from "@/client"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { UserActionsMenu } from "./UserActionsMenu"
 
-export type UserTableData = UserPublic & {
+export type UserTableData = UserWithRoleOut & {
   isCurrentUser: boolean
 }
 
 export const columns: ColumnDef<UserTableData>[] = [
   {
-    accessorKey: "full_name",
-    header: "Full Name",
-    cell: ({ row }) => {
-      const fullName = row.original.full_name
-      return (
-        <div className="flex items-center gap-2">
-          <span
-            className={cn("font-medium", !fullName && "text-muted-foreground")}
-          >
-            {fullName || "N/A"}
-          </span>
-          {row.original.isCurrentUser && (
-            <Badge variant="outline" className="text-xs">
-              You
-            </Badge>
-          )}
-        </div>
-      )
-    },
+    accessorKey: "username",
+    header: "用户名",
+    cell: ({ row }) => (
+      <div className="flex items-center gap-2">
+        <span className="font-medium">{row.original.username}</span>
+        {row.original.isCurrentUser && (
+          <Badge variant="outline" className="text-xs">自己</Badge>
+        )}
+      </div>
+    ),
   },
   {
     accessorKey: "email",
-    header: "Email",
+    header: "邮箱",
     cell: ({ row }) => (
       <span className="text-muted-foreground">{row.original.email}</span>
     ),
   },
   {
-    accessorKey: "is_superuser",
-    header: "Role",
+    accessorKey: "role_name",
+    header: "角色",
     cell: ({ row }) => (
-      <Badge variant={row.original.is_superuser ? "default" : "secondary"}>
-        {row.original.is_superuser ? "Superuser" : "User"}
+      <Badge variant={row.original.is_staff ? "default" : "secondary"}>
+        {row.original.role_name || (row.original.is_staff ? "管理员" : "用户")}
       </Badge>
     ),
   },
   {
     accessorKey: "is_active",
-    header: "Status",
+    header: "状态",
     cell: ({ row }) => (
       <div className="flex items-center gap-2">
         <span
@@ -59,7 +50,7 @@ export const columns: ColumnDef<UserTableData>[] = [
           )}
         />
         <span className={row.original.is_active ? "" : "text-muted-foreground"}>
-          {row.original.is_active ? "Active" : "Inactive"}
+          {row.original.is_active ? "启用" : "禁用"}
         </span>
       </div>
     ),

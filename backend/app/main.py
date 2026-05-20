@@ -1,4 +1,5 @@
-import sentry_sdk
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from starlette.middleware.cors import CORSMiddleware
@@ -8,19 +9,62 @@ from app.core.config import settings
 
 
 def custom_generate_unique_id(route: APIRoute) -> str:
-    return f"{route.tags[0]}-{route.name}"
+    if route.tags:
+        return f"{route.tags[0]}-{route.name}"
+    return route.name
 
 
-if settings.SENTRY_DSN and settings.ENVIRONMENT != "local":
-    sentry_sdk.init(dsn=str(settings.SENTRY_DSN), enable_tracing=True)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup: init DB, seed superuser
+    from app.core.db import engine
+    from sqlmodel import Session, select
+    from app.core import security
+    from app.models import User, UserProfile, Role, FEATURE_PERMISSIONS
+
+    with Session(engine) as session:
+        # Seed default role
+        role = session.exec(select(Role).where(Role.name == "管理员")).first()
+        if not role:
+            role = Role(
+                name="管理员",
+                description="系统默认管理员角色，拥有所有功能权限",
+                is_system=True,
+                permissions={k: True for k in FEATURE_PERMISSIONS},
+            )
+            session.add(role)
+            session.commit()
+            session.refresh(role)
+
+        # Seed superuser
+        user = session.exec(
+            select(User).where(User.username == settings.FIRST_SUPERUSER)
+        ).first()
+        if not user:
+            user = User(
+                username=settings.FIRST_SUPERUSER,
+                email="admin@xbot.local",
+                hashed_password=security.get_password_hash(settings.FIRST_SUPERUSER_PASSWORD),
+                is_superuser=True,
+                is_staff=True,
+            )
+            session.add(user)
+            session.commit()
+            session.refresh(user)
+            profile = UserProfile(user_id=user.id, role_id=role.id)
+            session.add(profile)
+            session.commit()
+
+    yield
+
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     generate_unique_id_function=custom_generate_unique_id,
+    lifespan=lifespan,
 )
 
-# Set all CORS enabled origins
 if settings.all_cors_origins:
     app.add_middleware(
         CORSMiddleware,
@@ -31,3 +75,7 @@ if settings.all_cors_origins:
     )
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
+
+# WebSocket + terminal REST endpoints at root level (matching old Fastify paths)
+from app.api.routes.ws import router as ws_router
+app.include_router(ws_router)

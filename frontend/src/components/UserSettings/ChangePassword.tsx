@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import { type UpdatePassword, UsersService } from "@/client"
+import { type ChangePasswordIn, AuthService } from "@/client"
 import {
   Form,
   FormControl,
@@ -19,7 +19,7 @@ import { handleError } from "@/utils"
 
 const formSchema = z
   .object({
-    current_password: z
+    old_password: z
       .string()
       .min(1, { message: "Password is required" })
       .min(8, { message: "Password must be at least 8 characters" }),
@@ -27,13 +27,13 @@ const formSchema = z
       .string()
       .min(1, { message: "Password is required" })
       .min(8, { message: "Password must be at least 8 characters" }),
-    confirm_password: z
+    new_password2: z
       .string()
       .min(1, { message: "Password confirmation is required" }),
   })
-  .refine((data) => data.new_password === data.confirm_password, {
+  .refine((data) => data.new_password === data.new_password2, {
     message: "The passwords don't match",
-    path: ["confirm_password"],
+    path: ["new_password2"],
   })
 
 type FormData = z.infer<typeof formSchema>
@@ -45,15 +45,15 @@ const ChangePassword = () => {
     mode: "onSubmit",
     criteriaMode: "all",
     defaultValues: {
-      current_password: "",
+      old_password: "",
       new_password: "",
-      confirm_password: "",
+      new_password2: "",
     },
   })
 
   const mutation = useMutation({
-    mutationFn: (data: UpdatePassword) =>
-      UsersService.updatePasswordMe({ requestBody: data }),
+    mutationFn: (data: ChangePasswordIn) =>
+      AuthService.changePassword({ requestBody: data }),
     onSuccess: () => {
       showSuccessToast("Password updated successfully")
       form.reset()
@@ -75,7 +75,7 @@ const ChangePassword = () => {
         >
           <FormField
             control={form.control}
-            name="current_password"
+            name="old_password"
             render={({ field, fieldState }) => (
               <FormItem>
                 <FormLabel>Current Password</FormLabel>
@@ -91,7 +91,6 @@ const ChangePassword = () => {
               </FormItem>
             )}
           />
-
           <FormField
             control={form.control}
             name="new_password"
@@ -110,10 +109,9 @@ const ChangePassword = () => {
               </FormItem>
             )}
           />
-
           <FormField
             control={form.control}
-            name="confirm_password"
+            name="new_password2"
             render={({ field, fieldState }) => (
               <FormItem>
                 <FormLabel>Confirm Password</FormLabel>
@@ -129,7 +127,6 @@ const ChangePassword = () => {
               </FormItem>
             )}
           />
-
           <LoadingButton
             type="submit"
             loading={mutation.isPending}
