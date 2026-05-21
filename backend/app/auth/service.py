@@ -61,7 +61,7 @@ async def login(session: AsyncSession, data: LoginIn) -> Token:
 async def refresh_token(session: AsyncSession, refresh: str) -> Token:
     try:
         payload = jwt.decode(
-            refresh, settings.SECRET_KEY, algorithms=[security.ALGORITHM],
+            refresh, settings.jwt_secret, algorithms=[security.ALGORITHM],
         )
         user_id = int(payload.get("sub"))
     except (InvalidTokenError, ValueError, TypeError):

@@ -48,6 +48,6 @@ class YDAccount(YDAccountBase, table=True):
         if not self.password:
             return ""
         try:
-            return decrypt_storage(self.password, settings.SECRET_KEY)
+            return decrypt_storage(self.password, settings.storage_secret)
         except Exception:
             return self.password

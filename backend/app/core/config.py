@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     )
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str = secrets.token_urlsafe(32)
+    JWT_SECRET_KEY: str = ""
+    STORAGE_SECRET_KEY: str = ""
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8
     FRONTEND_HOST: str = "http://localhost:5174"
     ENVIRONMENT: Literal["local", "staging", "production"] = "local"
@@ -64,6 +66,7 @@ class Settings(BaseSettings):
 
     # Fastify internal URL (for kicking clients)
     FASTIFY_INTERNAL_URL: str = "http://127.0.0.1:18081"
+    WINROBOT_SSL_VERIFY: bool = False
 
     @field_validator("APP_TIMEZONE")
     @classmethod
@@ -73,6 +76,14 @@ class Settings(BaseSettings):
         except ZoneInfoNotFoundError as exc:
             raise ValueError(f"Invalid APP_TIMEZONE: {value}") from exc
         return value
+
+    @property
+    def jwt_secret(self) -> str:
+        return self.JWT_SECRET_KEY or self.SECRET_KEY
+
+    @property
+    def storage_secret(self) -> str:
+        return self.STORAGE_SECRET_KEY or self.SECRET_KEY
 
 
 settings = Settings()

@@ -57,7 +57,7 @@ async def create_account(
     if not data.password:
         raise YDAccountVerifyError("密码不能为空")
 
-    encrypted_pwd = encrypt_storage(data.password, settings.SECRET_KEY)
+    encrypted_pwd = encrypt_storage(data.password, settings.storage_secret)
 
     try:
         token_info = await run_in_threadpool(verify_yd_account, username, data.password)
