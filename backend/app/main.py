@@ -20,9 +20,12 @@ async def lifespan(app: FastAPI):
     from app.core.db import engine
     from sqlmodel import Session, select
     from app.core import security
-    from app.models import User, UserProfile, Role, FEATURE_PERMISSIONS
+    from app.auth.models import User
+    from app.roles.models import UserProfile, Role, FEATURE_PERMISSIONS
 
     with Session(engine) as session:
+        from sqlmodel import SQLModel
+        SQLModel.metadata.create_all(engine)
         # Seed default role
         role = session.exec(select(Role).where(Role.name == "管理员")).first()
         if not role:
@@ -60,7 +63,21 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    openapi_url=(
+        None
+        if settings.ENVIRONMENT == "production" and settings.HIDE_API_DOCS
+        else f"{settings.API_V1_STR}/openapi.json"
+    ),
+    docs_url=(
+        None
+        if settings.ENVIRONMENT == "production" and settings.HIDE_API_DOCS
+        else "/docs"
+    ),
+    redoc_url=(
+        None
+        if settings.ENVIRONMENT == "production" and settings.HIDE_API_DOCS
+        else "/redoc"
+    ),
     generate_unique_id_function=custom_generate_unique_id,
     lifespan=lifespan,
 )
@@ -77,5 +94,5 @@ if settings.all_cors_origins:
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
 # WebSocket + terminal REST endpoints at root level (matching old Fastify paths)
-from app.api.routes.ws import router as ws_router
+from app.ws.router import router as ws_router
 app.include_router(ws_router)

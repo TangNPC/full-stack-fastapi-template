@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
-import { Plus, Pencil, Trash2, ShieldAlert } from "lucide-react"
+import { Plus, Pencil, Trash2, ShieldAlert, ChevronDown } from "lucide-react"
 
 import { type RolePublic, type RoleCreate, type RoleUpdate, RolesService } from "@/client"
 import { Badge } from "@/components/ui/badge"
@@ -35,7 +35,6 @@ const FEATURE_LABELS: Record<string, string> = {
   dashboard: "首页",
   yd_accounts: "账号管理",
   apps: "应用管理",
-  dispatch: "指令下发",
   remote: "终端管理",
   work_queue: "工作队列",
   account: "账户设置",
@@ -43,6 +42,13 @@ const FEATURE_LABELS: Record<string, string> = {
   user_management: "用户管理",
   role_management: "角色管理",
 }
+
+const PERMISSION_GROUPS = [
+  { key: "overview", label: "概览", children: ["dashboard"] },
+  { key: "yd_business", label: "影刀业务", children: ["yd_accounts", "apps", "remote", "work_queue"] },
+  { key: "system", label: "系统管理", children: ["user_management", "role_management"] },
+  { key: "account_group", label: "账户设置", children: ["account", "settings"] },
+]
 
 export const Route = createFileRoute("/_layout/roles")({
   component: Roles,
@@ -75,6 +81,9 @@ function RoleForm({
   const [description, setDescription] = useState(role?.description || "")
   const [permissions, setPermissions] = useState<Record<string, boolean>>(
     (role?.permissions as Record<string, boolean>) || {},
+  )
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
+    new Set(PERMISSION_GROUPS.map((g) => g.key)),
   )
 
   const isEdit = !!role
@@ -137,21 +146,78 @@ function RoleForm({
           </div>
           <div className="grid gap-2">
             <Label>功能权限</Label>
-            <div className="grid grid-cols-2 gap-2">
-              {Object.entries(FEATURE_LABELS).map(([key, label]) => (
-                <label
-                  key={key}
-                  className="flex items-center gap-2 text-sm cursor-pointer"
-                >
-                  <Checkbox
-                    checked={permissions[key] || false}
-                    onCheckedChange={(v) =>
-                      setPermissions((p) => ({ ...p, [key]: !!v }))
-                    }
-                  />
-                  {label}
-                </label>
-              ))}
+            <div className="space-y-1 border rounded-md p-3">
+              {PERMISSION_GROUPS.map((group) => {
+                const allChecked = group.children.every((k) => permissions[k])
+                const someChecked = group.children.some((k) => permissions[k])
+                const collapsed = collapsedGroups.has(group.key)
+                return (
+                  <div key={group.key}>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        className="p-0.5 rounded hover:bg-accent transition-colors"
+                        onClick={() =>
+                          setCollapsedGroups((prev) => {
+                            const next = new Set(prev)
+                            if (next.has(group.key)) {
+                              next.delete(group.key)
+                            } else {
+                              next.add(group.key)
+                            }
+                            return next
+                          })
+                        }
+                      >
+                        <ChevronDown
+                          className={`size-3.5 text-muted-foreground transition-transform ${
+                            collapsed ? "-rotate-90" : ""
+                          }`}
+                        />
+                      </button>
+                      <label className="flex items-center gap-2 text-sm font-medium cursor-pointer flex-1">
+                        <Checkbox
+                          checked={allChecked ? true : someChecked ? "indeterminate" : false}
+                          onCheckedChange={(v) => {
+                            const checked = !!v
+                            setPermissions((p) => {
+                              const next = { ...p }
+                              group.children.forEach((k) => {
+                                next[k] = checked
+                              })
+                              return next
+                            })
+                          }}
+                        />
+                        {group.label}
+                        {someChecked && !allChecked && (
+                          <span className="text-xs text-muted-foreground font-normal">
+                            (部分选中)
+                          </span>
+                        )}
+                      </label>
+                    </div>
+                    {!collapsed && (
+                      <div className="ml-10 mt-1 space-y-1">
+                        {group.children.map((key) => (
+                          <label
+                            key={key}
+                            className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer"
+                          >
+                            <Checkbox
+                              checked={permissions[key] || false}
+                              onCheckedChange={(v) =>
+                                setPermissions((p) => ({ ...p, [key]: !!v }))
+                              }
+                            />
+                            {FEATURE_LABELS[key] || key}
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           </div>
         </div>

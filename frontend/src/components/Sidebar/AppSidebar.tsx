@@ -35,7 +35,6 @@ export function AppSidebar() {
       items: [
         { title: "账号管理", url: "/yd-accounts" },
         { title: "应用管理", url: "/apps" },
-        { title: "指令下发", url: "/dispatch" },
         { title: "终端管理", url: "/remote" },
         { title: "工作队列", url: "/work-queue" },
       ],

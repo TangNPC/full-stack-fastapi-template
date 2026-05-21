@@ -1,9 +1,10 @@
 import secrets
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
-    AnyUrl, BeforeValidator, EmailStr, HttpUrl, model_validator,
+    AnyUrl, BeforeValidator, EmailStr, HttpUrl, field_validator, model_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing_extensions import Self
@@ -31,6 +32,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8
     FRONTEND_HOST: str = "http://localhost:5174"
     ENVIRONMENT: Literal["local", "staging", "production"] = "local"
+    HIDE_API_DOCS: bool = False
 
     BACKEND_CORS_ORIGINS: Annotated[
         list[AnyUrl] | str, BeforeValidator(parse_cors)
@@ -48,6 +50,7 @@ class Settings(BaseSettings):
 
     PROJECT_NAME: str = "XbotProject"
     SENTRY_DSN: HttpUrl | None = None
+    APP_TIMEZONE: str = "UTC"
 
     # Database
     DATABASE_URL: str = ""
@@ -61,6 +64,15 @@ class Settings(BaseSettings):
 
     # Fastify internal URL (for kicking clients)
     FASTIFY_INTERNAL_URL: str = "http://127.0.0.1:18081"
+
+    @field_validator("APP_TIMEZONE")
+    @classmethod
+    def validate_app_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError(f"Invalid APP_TIMEZONE: {value}") from exc
+        return value
 
 
 settings = Settings()

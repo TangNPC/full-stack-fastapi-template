@@ -8,12 +8,19 @@
 
 # Environment
 .env
+.env.*
+!.env.example
 
 # Python
 .venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 dist/
 *.db
 .Python
@@ -38,3 +45,6 @@ package-lock.json
 
 # Client config (contains tokens)
 .config_rebuild.json
+
+# Local AI / agent notes
+CLAUDE.md

@@ -1,55 +1,31 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+﻿import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
-  Plus,
-  Trash2,
-  Copy,
   Check,
-  Unlink,
+  ChevronsUpDown,
+  Copy,
+  FileText,
+  Key,
+  Loader2,
   Monitor,
+  Plus,
+  RefreshCw,
+  Search,
   Send,
   Square,
-  FileText,
-  RefreshCw,
-  Key,
   ToggleLeft,
   ToggleRight,
-  Loader2,
-  Maximize,
-  Minimize,
-  Terminal,
-  X,
+  Trash2,
+  Unlink,
 } from "lucide-react"
 
 import {
   type TerminalTokenPublic,
-  TerminalTokensService,
   DefaultService,
+  TerminalTokensService,
 } from "@/client"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { LoadingButton } from "@/components/ui/loading-button"
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { ExecutionLogDialog } from "@/components/execution-log-dialog"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -60,18 +36,95 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { LoadingButton } from "@/components/ui/loading-button"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Textarea } from "@/components/ui/textarea"
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import useCustomToast from "@/hooks/useCustomToast"
+import { useAdminWebSocket } from "@/hooks/useAdminWebSocket"
+import {
+  executionApi,
+  type ClientExecution,
+  type ClientExecutionLog,
+  type WinrobotApp,
+  winrobotApi,
+} from "@/lib/winrobot-api"
+import { cn } from "@/lib/utils"
 
 const POLL_INTERVAL = 5000
 
+function formatDateTime(value: string | null | undefined) {
+  if (!value) return "-"
+  return new Date(value).toLocaleString()
+}
+
+function formatDuration(seconds: number | null | undefined) {
+  if (seconds == null) return "-"
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  const remainSeconds = seconds % 60
+  if (minutes < 60) return `${minutes}m ${remainSeconds}s`
+  const hours = Math.floor(minutes / 60)
+  const remainMinutes = minutes % 60
+  return `${hours}h ${remainMinutes}m`
+}
+
+function formatParams(params: Record<string, unknown> | undefined) {
+  if (!params || Object.keys(params).length === 0) return "-"
+  try {
+    return JSON.stringify(params)
+  } catch {
+    return "-"
+  }
+}
+
+function getExecutionStatusVariant(status: string) {
+  switch (status) {
+    case "success":
+      return "secondary" as const
+    case "failed":
+      return "destructive" as const
+    default:
+      return "default" as const
+  }
+}
+
+function getTerminalDisplayName(terminal: any) {
+  return terminal.clientName || terminal.tokenName || terminal.hostname || terminal.clientId || terminal.id
+}
+
 export const Route = createFileRoute("/_layout/remote")({
   component: Remote,
-  head: () => ({ meta: [{ title: "终端管理 - XbotProject" }] }),
+  head: () => ({ meta: [{ title: "远程终端 - XbotProject" }] }),
 })
 
 function TokenDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -119,21 +172,28 @@ function TokenDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
 
   const handleCopy = async (token: string, id: number) => {
     let copied = false
-    try { await navigator.clipboard.writeText(token); copied = true } catch {}
+    try {
+      await navigator.clipboard.writeText(token)
+      copied = true
+    } catch {}
+
     if (!copied) {
-      const ta = document.createElement('textarea')
-      ta.value = token
-      ta.style.position = 'fixed'
-      ta.style.left = '-9999px'
-      document.body.appendChild(ta)
-      ta.focus()
-      ta.select()
-      try { copied = document.execCommand('copy') } catch {}
-      document.body.removeChild(ta)
+      const textarea = document.createElement("textarea")
+      textarea.value = token
+      textarea.style.position = "fixed"
+      textarea.style.left = "-9999px"
+      document.body.appendChild(textarea)
+      textarea.focus()
+      textarea.select()
+      try {
+        copied = document.execCommand("copy")
+      } catch {}
+      document.body.removeChild(textarea)
     }
+
     if (copied) {
       setCopiedId(id)
-      toast.showSuccessToast?.("已复制")
+      toast.showSuccessToast?.("复制成功")
       setTimeout(() => setCopiedId(null), 2000)
     }
   }
@@ -144,35 +204,45 @@ function TokenDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
   }
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) setNewToken(null); onOpenChange(v); }}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>终端令牌管理</DialogTitle>
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        if (!value) setNewToken(null)
+        onOpenChange(value)
+      }}
+    >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>令牌管理</DialogTitle>
+            <DialogDescription>
+              创建、停用、解绑和删除终端令牌，客户端首次连接时可使用这些令牌完成绑定。
+            </DialogDescription>
         </DialogHeader>
+
         <div className="space-y-4">
           {newToken && (
-            <div className="bg-green-50 dark:bg-green-950 border border-green-200 dark:border-green-800 rounded-md p-3">
+            <div className="rounded-md border border-green-200 bg-green-50 p-3 dark:border-green-800 dark:bg-green-950">
               <p className="text-sm font-medium text-green-800 dark:text-green-200">
-                新令牌已创建（仅显示一次，请复制保存）:
+                新令牌已生成，请立即复制保存
               </p>
-              <code className="text-sm mt-1 break-all block select-all">{newToken}</code>
+              <code className="mt-1 block break-all text-sm select-all">{newToken}</code>
               <Button
                 size="sm"
                 variant="outline"
                 className="mt-2"
-                onClick={() => {
-                  navigator.clipboard.writeText(newToken)
-                  toast.showSuccessToast?.("已复制")
-                }}
-              >
-                <Copy className="size-3.5" /> 复制
-              </Button>
-            </div>
-          )}
+                  onClick={() => {
+                    void navigator.clipboard.writeText(newToken)
+                    toast.showSuccessToast?.("复制成功")
+                  }}
+                >
+                  <Copy className="size-3.5" /> 复制
+                </Button>
+              </div>
+            )}
 
           <div className="flex items-center gap-2">
             <Input
-              placeholder="令牌名称（如：张三的电脑）"
+              placeholder="输入终端名称或备注"
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleCreate()}
@@ -188,85 +258,94 @@ function TokenDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
               ) : (
                 <Plus className="size-4" />
               )}
-              创建
+              新增
             </Button>
           </div>
 
-          <div className="space-y-2 max-h-64 overflow-y-auto">
-            {(!tokens || tokens.length === 0) ? (
-              <p className="text-center text-sm text-muted-foreground py-4">
-                暂无令牌，创建一个吧
+          <div className="max-h-64 space-y-2 overflow-y-auto">
+            {!tokens || tokens.length === 0 ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">
+                暂无终端令牌
               </p>
             ) : (
-              tokens.map((t) => (
-                <div key={t.id} className="rounded-lg border p-3 space-y-2">
+              tokens.map((token) => (
+                <div key={token.id} className="space-y-2 rounded-lg border p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-sm font-medium truncate">{t.name}</span>
-                      {t.is_active ? (
-                        <Badge variant="secondary" className="text-xs shrink-0">启用</Badge>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-sm font-medium">{token.name}</span>
+                      {token.is_active ? (
+                        <Badge variant="secondary" className="shrink-0 text-xs">启用</Badge>
                       ) : (
-                        <Badge variant="outline" className="text-xs shrink-0 text-muted-foreground">禁用</Badge>
+                        <Badge variant="outline" className="shrink-0 text-xs text-muted-foreground">停用</Badge>
                       )}
-                      {t.bind_machine ? (
-                        <Badge variant="outline" className="text-xs shrink-0" title={`已绑定机器: ${t.bind_machine}`}>
+                      {token.bind_machine ? (
+                        <Badge
+                          variant="outline"
+                          className="shrink-0 text-xs"
+                          title={`绑定机器：${token.bind_machine}`}
+                        >
                           已绑定
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="text-xs shrink-0 text-muted-foreground">
+                        <Badge variant="outline" className="shrink-0 text-xs text-muted-foreground">
                           未绑定
                         </Badge>
                       )}
                     </div>
-                    <div className="flex items-center gap-0.5 shrink-0">
+
+                    <div className="flex shrink-0 items-center gap-0.5">
                       <Button
                         size="icon"
                         variant="ghost"
                         className="size-7"
-                        onClick={() => toggleMutation.mutate({ id: t.id, isActive: !t.is_active })}
-                        title={t.is_active ? "禁用" : "启用"}
+                        onClick={() => toggleMutation.mutate({ id: token.id, isActive: !token.is_active })}
+                        title={token.is_active ? "停用" : "启用"}
                       >
-                        {t.is_active ? (
+                        {token.is_active ? (
                           <ToggleRight className="size-4 text-green-500" />
                         ) : (
                           <ToggleLeft className="size-4 text-muted-foreground" />
                         )}
                       </Button>
-                      {t.bind_machine && (
+
+                      {token.bind_machine && (
                         <Button
                           size="icon"
                           variant="ghost"
                           className="size-7"
-                          onClick={() => unbindMutation.mutate(t.id)}
-                          title="解除机器码绑定"
+                          onClick={() => unbindMutation.mutate(token.id)}
+                          title="解绑机器"
                         >
                           <Unlink className="size-3.5 text-orange-500" />
                         </Button>
                       )}
+
                       <Button
                         size="icon"
                         variant="ghost"
                         className="size-7"
-                        onClick={() => handleCopy(t.token || "", t.id)}
+                        onClick={() => handleCopy(token.token || "", token.id)}
                       >
-                        {copiedId === t.id ? (
+                        {copiedId === token.id ? (
                           <Check className="size-3.5 text-green-500" />
                         ) : (
                           <Copy className="size-3.5" />
                         )}
                       </Button>
+
                       <Button
                         size="icon"
                         variant="ghost"
                         className="size-7 text-destructive"
-                        onClick={() => deleteMutation.mutate(t.id)}
+                        onClick={() => deleteMutation.mutate(token.id)}
                       >
                         <Trash2 className="size-3.5" />
                       </Button>
                     </div>
                   </div>
-                  <code className="text-xs text-muted-foreground break-all block">
-                    {t.token}
+
+                  <code className="block break-all text-xs text-muted-foreground">
+                    {token.token}
                   </code>
                 </div>
               ))
@@ -282,44 +361,207 @@ function DispatchDialog({
   open,
   onOpenChange,
   clientId,
+  send,
+  onMessage,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
   clientId: string
+  send: (data: Record<string, unknown>) => boolean
+  onMessage: (type: string, handler: (data: any) => void) => () => void
 }) {
   const toast = useCustomToast()
   const [appId, setAppId] = useState("")
   const [params, setParams] = useState("{}")
+  const [tokenRequesting, setTokenRequesting] = useState(false)
+  const [clientToken, setClientToken] = useState<string | null>(null)
+  const [appOptions, setAppOptions] = useState<{ value: string; label: string }[]>([])
+  const [appSearchLoading, setAppSearchLoading] = useState(false)
+  const [appSearchOpen, setAppSearchOpen] = useState(false)
+  const [appSearchQuery, setAppSearchQuery] = useState("")
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const dispatchMutation = useMutation({
     mutationFn: (data: Record<string, unknown>) =>
       DefaultService.dispatchCommand({ requestBody: data }),
     onSuccess: () => {
-      toast.showSuccessToast?.("指令已下发")
+      toast.showSuccessToast?.("下发成功")
       onOpenChange(false)
     },
     onError: (err) => toast.showErrorToast(String(err)),
   })
 
+  useEffect(() => {
+    if (!open) return
+
+    setAppId("")
+    setAppOptions([])
+    setClientToken(null)
+    setParams("{}")
+    setAppSearchQuery("")
+    setTokenRequesting(true)
+
+    const requestId = `token-req-${Date.now()}`
+    send({ type: "REQUEST_TOKEN", clientId, requestId })
+
+    const unsubscribe = onMessage("TOKEN_RESPONSE", (data: any) => {
+      if (data.requestId === requestId || data.clientId === clientId) {
+        if (data.token) setClientToken(data.token)
+        setTokenRequesting(false)
+      }
+    })
+
+    const timeout = setTimeout(() => {
+      setTokenRequesting(false)
+    }, 5000)
+
+    return () => {
+      unsubscribe()
+      clearTimeout(timeout)
+    }
+  }, [open, clientId, send, onMessage])
+
+  const handleAppSearch = useCallback((query: string) => {
+    if (!clientToken) return
+
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
+    if (!query.trim()) {
+      setAppOptions([])
+      return
+    }
+
+    searchTimerRef.current = setTimeout(async () => {
+      setAppSearchLoading(true)
+      try {
+        const response = await winrobotApi.getAppsWithToken(clientToken, 1, 50, query)
+        setAppOptions(
+          response.results.map((app: WinrobotApp) => ({
+            value: app.app_id,
+            label: app.name,
+          }))
+        )
+      } catch (error: any) {
+        toast.showErrorToast?.(error?.message || "搜索应用失败")
+        setAppOptions([])
+      } finally {
+        setAppSearchLoading(false)
+      }
+    }, 300)
+  }, [clientToken, toast])
+
+  const selectedLabel = appId
+    ? (appOptions.find((option) => option.value === appId)?.label || appId)
+    : ""
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>下发指令</DialogTitle>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>下发应用</DialogTitle>
+            <DialogDescription>
+              向指定终端下发应用，并传入运行参数。
+            </DialogDescription>
         </DialogHeader>
+
         <div className="grid gap-4 py-2">
           <div className="grid gap-2">
-            <Label>目标终端</Label>
+            <Label>终端 ID</Label>
             <Input value={clientId} disabled />
           </div>
+
           <div className="grid gap-2">
-            <Label>应用 ID / UUID</Label>
-            <Input
-              value={appId}
-              onChange={(e) => setAppId(e.target.value)}
-              placeholder="输入应用的 UUID"
-            />
+            <Label>应用</Label>
+            {tokenRequesting ? (
+              <div className="flex h-9 items-center gap-2 rounded-md border px-3 text-sm text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" />
+                正在向终端请求令牌...
+              </div>
+            ) : clientToken ? (
+              <Popover open={appSearchOpen} onOpenChange={setAppSearchOpen}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(
+                      "flex h-9 w-full items-center justify-between rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors",
+                      "hover:bg-accent hover:text-accent-foreground",
+                      !appId && "text-muted-foreground"
+                    )}
+                    >
+                      <span className="truncate">
+                        {selectedLabel || "请选择应用..."}
+                      </span>
+                    <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
+                  </button>
+                </PopoverTrigger>
+
+                <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                  <div className="flex items-center border-b px-3">
+                    <Search className="mr-2 size-4 shrink-0 opacity-50" />
+                    <input
+                      className="flex h-9 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
+                      placeholder="搜索应用..."
+                      value={appSearchQuery}
+                      onChange={(e) => {
+                        setAppSearchQuery(e.target.value)
+                        handleAppSearch(e.target.value)
+                      }}
+                    />
+                  </div>
+
+                  <div className="max-h-48 overflow-y-auto">
+                    {appSearchLoading ? (
+                      <div className="flex items-center justify-center py-6">
+                        <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                      </div>
+                    ) : appOptions.length === 0 ? (
+                      <div className="py-6 text-center text-sm text-muted-foreground">
+                        {appSearchQuery ? "未找到匹配应用" : "请输入关键词搜索"}
+                      </div>
+                    ) : (
+                      appOptions.map((option) => (
+                        <div
+                          key={option.value}
+                          className={cn(
+                            "flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-accent",
+                            appId === option.value && "bg-accent"
+                          )}
+                          onClick={() => {
+                            setAppId(option.value)
+                            setAppSearchQuery("")
+                            setAppSearchOpen(false)
+                          }}
+                        >
+                          <Check
+                            className={cn(
+                              "size-4 shrink-0",
+                              appId === option.value ? "opacity-100" : "opacity-0"
+                            )}
+                          />
+                          <span className="truncate">{option.label}</span>
+                          <span className="ml-auto shrink-0 font-mono text-xs text-muted-foreground">
+                            {option.value.slice(0, 8)}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex h-9 items-center gap-2 rounded-md border px-3 text-sm text-muted-foreground">
+                  未获取到终端令牌，可手动输入应用 UUID
+                </div>
+                <Input
+                  value={appId}
+                  onChange={(e) => setAppId(e.target.value)}
+                  placeholder="请输入应用 UUID"
+                  className="font-mono text-xs"
+                />
+              </div>
+            )}
           </div>
+
           <div className="grid gap-2">
             <Label>参数 (JSON)</Label>
             <Textarea
@@ -330,6 +572,7 @@ function DispatchDialog({
             />
           </div>
         </div>
+
         <DialogFooter>
           <LoadingButton
             onClick={() => {
@@ -337,6 +580,7 @@ function DispatchDialog({
                 dispatchMutation.mutate({
                   clientId,
                   appId,
+                  appName: selectedLabel || appId,
                   params: JSON.parse(params),
                 })
               } catch {
@@ -353,293 +597,424 @@ function DispatchDialog({
   )
 }
 
-function renderLogLine(log: string) {
-  const match = log.match(/^(\[[^\]]+\])(.*)$/)
-  if (match) {
-    return (
-      <>
-        <span className="text-cyan-400">{match[1]}</span>
-        <span className="text-green-400">{match[2]}</span>
-      </>
-    )
-  }
-  return <span className="text-green-400">{log}</span>
-}
+function Remote() {
+  const toast = useCustomToast()
+  const queryClient = useQueryClient()
+  const { send, onMessage } = useAdminWebSocket()
+  const [tokenOpen, setTokenOpen] = useState(false)
+  const [dispatchClient, setDispatchClient] = useState<string | null>(null)
+  const [stopTarget, setStopTarget] = useState<string | null>(null)
+  const [deleteExecutionTarget, setDeleteExecutionTarget] = useState<ClientExecution | null>(null)
+  const [liveLogClientId, setLiveLogClientId] = useState<string | null>(null)
+  const [liveLogClientName, setLiveLogClientName] = useState("")
+  const [activeTab, setActiveTab] = useState("terminals")
+  const [historySearch, setHistorySearch] = useState("")
+  const [historyExecution, setHistoryExecution] = useState<ClientExecution | null>(null)
 
-function LogDialog({
-  open,
-  onOpenChange,
-  clientName,
-  clientId,
-}: {
-  open: boolean
-  onOpenChange: (v: boolean) => void
-  clientName: string
-  clientId: string
-}) {
-  const [isFullscreen, setIsFullscreen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const stickyRef = useRef(true)
+  const { data: terminals, refetch: refetchTerminals } = useQuery<any[]>({
+    queryKey: ["terminals"],
+    queryFn: () => DefaultService.getTerminals() as Promise<any[]>,
+    refetchInterval: POLL_INTERVAL,
+  })
 
-  const { data: logData, isLoading } = useQuery<any>({
-    queryKey: ["client-logs", clientId],
-    queryFn: () => DefaultService.getLogs({ clientId }),
-    enabled: open,
+  const terminalList = Array.isArray(terminals) ? terminals : []
+
+  const { data: liveLogData, isLoading: liveLogLoading, refetch: refetchLiveLogs } = useQuery<any>({
+    queryKey: ["client-logs", liveLogClientId],
+    queryFn: () => DefaultService.getLogs({ clientId: liveLogClientId! }),
+    enabled: !!liveLogClientId,
     refetchInterval: 3000,
   })
 
-  const logs: string[] = (() => {
-    const raw = (logData as any)?.logs
+  const liveLogs: string[] = (() => {
+    const raw = liveLogData?.logs
     if (!Array.isArray(raw)) return []
     return raw.map((entry: any) =>
       typeof entry === "string" ? entry : entry.message || entry.text || JSON.stringify(entry)
     )
   })()
 
-  // Auto-scroll on open
-  useEffect(() => {
-    if (!open) return
-    const el = containerRef.current
-    if (!el) return
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        el.scrollTop = el.scrollHeight
-        stickyRef.current = true
-      })
-    })
-  }, [open])
-
-  // Auto-scroll on new logs (sticky)
-  useEffect(() => {
-    const el = containerRef.current
-    if (!el || !stickyRef.current) return
-    requestAnimationFrame(() => {
-      el.scrollTop = el.scrollHeight
-    })
-  }, [logs])
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        className={
-          isFullscreen
-            ? "!w-screen !h-screen !max-w-none !max-h-none !rounded-none !p-0 flex flex-col transition-all duration-500"
-            : "sm:max-w-4xl !h-[80vh] flex flex-col transition-all duration-500"
-        }
-      >
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 pr-16">
-            <Terminal className="size-4" />
-            运行日志
-          </DialogTitle>
-          <DialogDescription>
-            {clientName} · {clientId.slice(0, 8)}...
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* 右上角按钮组 */}
-        <div className="absolute top-4 right-4 flex items-center gap-1">
-          <button
-            onClick={() => setIsFullscreen((f) => !f)}
-            className="p-1 rounded opacity-70 hover:opacity-100 hover:bg-accent transition-all"
-            title={isFullscreen ? "退出全屏" : "全屏"}
-          >
-            {isFullscreen ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
-          </button>
-          <DialogClose className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4">
-            <X />
-            <span className="sr-only">Close</span>
-          </DialogClose>
-        </div>
-
-        <div
-          ref={containerRef}
-          onScroll={(e) => {
-            const el = e.currentTarget
-            stickyRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-          }}
-          className={
-            isFullscreen
-              ? "flex-1 overflow-y-auto bg-black/90 rounded-md p-4 font-mono text-xs min-h-0 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-track]:bg-transparent"
-              : "flex-1 overflow-y-auto bg-black/90 rounded-md p-4 font-mono text-xs min-h-[200px] max-h-[60vh] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-track]:bg-transparent"
-          }
-        >
-          {isLoading ? (
-            <div className="flex items-center justify-center h-full text-muted-foreground">
-              <Loader2 className="size-4 animate-spin mr-2" />
-              加载日志...
-            </div>
-          ) : logs.length === 0 ? (
-            <div className="text-muted-foreground text-center py-8">
-              暂无日志，等待任务输出...
-            </div>
-          ) : (
-            logs.map((log, i) => (
-              <div key={i} className="leading-relaxed whitespace-pre-wrap break-all">
-                {renderLogLine(log)}
-              </div>
-            ))
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function Remote() {
-  const toast = useCustomToast()
-  const [tokenOpen, setTokenOpen] = useState(false)
-  const [dispatchClient, setDispatchClient] = useState<string | null>(null)
-  const [stopTarget, setStopTarget] = useState<string | null>(null)
-  const [logClientId, setLogClientId] = useState<string | null>(null)
-  const [logClientName, setLogClientName] = useState("")
-
-  const { data: terminals } = useQuery<any[]>({
-    queryKey: ["terminals"],
-    queryFn: () => DefaultService.getTerminals() as Promise<any[]>,
+  const {
+    data: executions = [],
+    isLoading: executionsLoading,
+  } = useQuery<ClientExecution[]>({
+    queryKey: ["client-executions"],
+    queryFn: () => executionApi.list(undefined, 0, 100),
     refetchInterval: POLL_INTERVAL,
   })
 
-  const stopMutation = useMutation({
-    mutationFn: (clientId: string) =>
-      DefaultService.kickByToken({ requestBody: { client_id: clientId } }),
-    onSuccess: () => {
-      toast.showSuccessToast?.("已发送停止指令")
-      setStopTarget(null)
-    },
-    onError: (err) => toast.showErrorToast(String(err)),
+  const {
+    data: executionLogEntries = [],
+    isLoading: historyLogLoading,
+    refetch: refetchHistoryLogs,
+  } = useQuery<ClientExecutionLog[]>({
+    queryKey: ["client-execution-logs", historyExecution?.id],
+    queryFn: () => executionApi.getLogs(historyExecution!.id),
+    enabled: !!historyExecution,
+    refetchInterval: historyExecution ? 3000 : false,
   })
 
-  const terminalList = Array.isArray(terminals) ? terminals : []
+  const deleteExecutionMutation = useMutation({
+    mutationFn: (executionId: number) => executionApi.remove(executionId),
+    onSuccess: (_, executionId) => {
+      toast.showSuccessToast?.("删除记录成功")
+      if (historyExecution?.id === executionId) {
+        setHistoryExecution(null)
+      }
+      setDeleteExecutionTarget(null)
+      void queryClient.invalidateQueries({ queryKey: ["client-executions"] })
+    },
+    onError: (error) => {
+      toast.showErrorToast(String(error))
+    },
+  })
+
+  const historyLogs = executionLogEntries.map((entry) => entry.message)
+
+  const handleStop = (clientId: string) => {
+    send({ type: "STOP_CLIENT", clientId })
+    toast.showSuccessToast?.("停止指令已发送")
+    setStopTarget(null)
+  }
+
   const onlineCount = terminalList.length
+  const isHistoryDialogOpen = !!historyExecution
+  const isLiveDialogOpen = !!liveLogClientId
+  const dialogTitle = isHistoryDialogOpen ? "历史日志" : "实时日志"
+  const dialogSubtitle = isHistoryDialogOpen
+    ? `${historyExecution.client_name || historyExecution.client_id} / ${historyExecution.app_name || historyExecution.app_id || "-"}`
+    : `${liveLogClientName} / ${(liveLogClientId || "").slice(0, 8)}...`
+  const dialogLogs = isHistoryDialogOpen ? historyLogs : liveLogs
+  const dialogLoading = isHistoryDialogOpen ? historyLogLoading : liveLogLoading
+  const normalizedHistorySearch = historySearch.trim().toLowerCase()
+  const filteredExecutions = normalizedHistorySearch
+    ? executions.filter((execution) => {
+        const haystack = [
+          execution.client_name,
+          execution.client_id,
+          execution.app_name,
+          execution.app_id,
+          execution.result_message,
+          execution.extra_info,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+
+        return haystack.includes(normalizedHistorySearch)
+      })
+    : executions
+
+  const handleRefresh = () => {
+    void refetchTerminals()
+    if (liveLogClientId) void refetchLiveLogs()
+    if (historyExecution) void refetchHistoryLogs()
+  }
 
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">终端管理</h1>
+        <h1 className="text-2xl font-bold tracking-tight">远程终端</h1>
         <p className="text-muted-foreground">
-          管理在线终端设备与连接状态 · 在线 {onlineCount}
+          当前在线终端数：{onlineCount}
         </p>
       </div>
 
-      <div className="flex items-center gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setTokenOpen(true)}
-        >
-          <Key className="size-4" /> 令牌管理
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            // trigger refetch
-          }}
-        >
-          <RefreshCw className="size-4" /> 刷新
-        </Button>
-      </div>
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2 flex-wrap">
+            <TabsList>
+              <TabsTrigger value="terminals">终端列表</TabsTrigger>
+              <TabsTrigger value="history">运行记录</TabsTrigger>
+            </TabsList>
+          </div>
 
-      <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>终端</TableHead>
-              <TableHead>客户端 ID</TableHead>
-              <TableHead>主机名</TableHead>
-              <TableHead>系统</TableHead>
-              <TableHead>状态</TableHead>
-              <TableHead>最近心跳</TableHead>
-              <TableHead className="w-28">操作</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {terminalList.map((t: any) => (
-              <TableRow key={t.clientId || t.id}>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`size-2 rounded-full inline-block shrink-0 ${
-                        t.status === "running" ? "bg-orange-500" : "bg-green-500"
-                      }`}
-                    />
-                    <Monitor className="size-4 shrink-0" />
-                    <span className="truncate">{t.hostname || t.clientId || t.id}</span>
-                  </div>
-                </TableCell>
-                <TableCell className="font-mono text-xs text-muted-foreground">{t.clientId || t.id}</TableCell>
-                <TableCell>{t.hostname || "-"}</TableCell>
-                <TableCell>
-                  <Badge variant="outline" className="text-xs">{t.os || "未知"}</Badge>
-                </TableCell>
-                <TableCell>
-                  <Badge variant={t.status === "running" ? "default" : "secondary"} className="text-xs">
-                    {t.status === "running" ? "运行中" : "空闲"}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-xs text-muted-foreground">
-                  {t.lastHeartbeat
-                    ? new Date(t.lastHeartbeat * 1000).toLocaleString()
-                    : "-"}
-                </TableCell>
-                <TableCell>
-                  <div className="flex gap-1">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8"
-                          onClick={() => setDispatchClient(t.clientId || t.id)}
-                        >
-                          <Send className="size-3.5" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>下发指令</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8"
-                          onClick={() => {
-                            setLogClientId(t.clientId || t.id)
-                            setLogClientName(t.hostname || t.clientId || t.id)
-                          }}
-                        >
-                          <FileText className="size-3.5" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>查看日志</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8 text-destructive"
-                          onClick={() => setStopTarget(t.clientId || t.id)}
-                        >
-                          <Square className="size-3.5" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>停止运行</TooltipContent>
-                    </Tooltip>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-            {terminalList.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={7} className="text-center text-muted-foreground">
-                  暂无在线终端
-                </TableCell>
-              </TableRow>
+          <div className="flex items-center gap-2">
+            {activeTab === "history" && (
+              <div className="relative w-full sm:w-80">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={historySearch}
+                  onChange={(event) => setHistorySearch(event.target.value)}
+                  placeholder="搜索终端、应用或结果..."
+                  className="pl-9"
+                />
+              </div>
             )}
-          </TableBody>
-        </Table>
+            <Button variant="outline" size="sm" onClick={() => setTokenOpen(true)}>
+              <Key className="size-4" /> 令牌管理
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleRefresh}>
+              <RefreshCw className="size-4" /> 刷新
+            </Button>
+          </div>
+        </div>
+
+        <TabsContent value="terminals">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>终端</TableHead>
+                <TableHead>终端 ID</TableHead>
+                <TableHead>主机名</TableHead>
+                <TableHead>系统</TableHead>
+                <TableHead>状态</TableHead>
+                <TableHead>最后心跳</TableHead>
+                <TableHead className="w-28">操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {terminalList.map((terminal: any) => (
+                <TableRow key={terminal.clientId || terminal.id}>
+                  <TableCell className="py-2.5">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={cn(
+                          "inline-block size-2 shrink-0 rounded-full",
+                          terminal.engineStatus?.status === "running" || (
+                            terminal.lastLogTime && Date.now() / 1000 - terminal.lastLogTime < 10
+                          )
+                            ? "bg-orange-500"
+                            : "bg-green-500"
+                        )}
+                      />
+                      <Monitor className="size-4 shrink-0" />
+                      <span className="truncate text-xs">{getTerminalDisplayName(terminal)}</span>
+                    </div>
+                  </TableCell>
+
+                  <TableCell className="py-2.5 font-mono text-xs text-muted-foreground">
+                    {terminal.clientId || terminal.id}
+                  </TableCell>
+
+                  <TableCell className="py-2.5 text-xs text-muted-foreground">
+                    {terminal.hostname || "-"}
+                  </TableCell>
+
+                  <TableCell className="py-2.5">
+                    <Badge variant="outline" className="text-xs">
+                      {terminal.os || "未知"}
+                    </Badge>
+                  </TableCell>
+
+                  <TableCell className="py-2.5">
+                    {(() => {
+                      const isRunning = terminal.engineStatus?.status === "running"
+                        || (terminal.lastLogTime && Date.now() / 1000 - terminal.lastLogTime < 10)
+                      return (
+                        <Badge variant={isRunning ? "default" : "secondary"} className="text-xs">
+                          {isRunning ? "运行中" : "空闲"}
+                        </Badge>
+                      )
+                    })()}
+                  </TableCell>
+
+                  <TableCell className="py-2.5 text-xs text-muted-foreground">
+                    {terminal.lastHeartbeat
+                      ? new Date(terminal.lastHeartbeat * 1000).toLocaleString()
+                      : "-"}
+                  </TableCell>
+
+                  <TableCell className="py-2.5">
+                    <div className="flex gap-1">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setDispatchClient(terminal.clientId || terminal.id)
+                            }}
+                          >
+                            <Send className="size-3.5" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>下发应用</TooltipContent>
+                      </Tooltip>
+
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setHistoryExecution(null)
+                              setLiveLogClientId(terminal.clientId || terminal.id)
+                              setLiveLogClientName(terminal.hostname || terminal.clientId || terminal.id)
+                            }}
+                          >
+                            <FileText className="size-3.5" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>查看实时日志</TooltipContent>
+                      </Tooltip>
+
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setActiveTab("history")
+                              setHistorySearch(terminal.clientId || terminal.id)
+                            }}
+                          >
+                            <Monitor className="size-3.5" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>筛选该终端记录</TooltipContent>
+                      </Tooltip>
+
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8 text-destructive"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setStopTarget(terminal.clientId || terminal.id)
+                            }}
+                          >
+                            <Square className="size-3.5" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>停止运行</TooltipContent>
+                      </Tooltip>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+
+              {terminalList.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center text-muted-foreground">
+                    暂无在线终端
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </TabsContent>
+
+        <TabsContent value="history">
+          <div className="space-y-4">
+            {executionsLoading ? (
+              <div className="rounded-lg border py-10 text-center text-sm text-muted-foreground">
+                正在加载运行记录...
+              </div>
+            ) : filteredExecutions.length === 0 ? (
+              <div className="rounded-lg border py-10 text-center text-sm text-muted-foreground">
+                {normalizedHistorySearch ? "没有匹配的运行记录" : "暂无运行记录"}
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>终端</TableHead>
+                    <TableHead>应用</TableHead>
+                    <TableHead>状态</TableHead>
+                    <TableHead>开始时间</TableHead>
+                    <TableHead>耗时</TableHead>
+                    <TableHead>结果</TableHead>
+                    <TableHead className="w-40 text-right">操作</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredExecutions.map((execution) => (
+                    <TableRow key={execution.id}>
+                      <TableCell className="min-w-0 py-2.5">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate font-medium">
+                            {execution.client_name || execution.client_id}
+                          </span>
+                          <span
+                            className="truncate font-mono text-[11px] text-muted-foreground"
+                            title={execution.client_id}
+                          >
+                            {execution.client_id}
+                          </span>
+                        </div>
+                      </TableCell>
+
+                      <TableCell className="min-w-0 py-2.5">
+                        <div
+                          className="flex min-w-0 items-center gap-2"
+                          title={`App ID: ${execution.app_id || "-"}\nParams: ${formatParams(execution.params)}`}
+                        >
+                          <span className="truncate font-medium">
+                            {execution.app_name || execution.app_id || "-"}
+                          </span>
+                          <span className="truncate font-mono text-[11px] text-muted-foreground">
+                            {execution.app_id || "-"}
+                          </span>
+                        </div>
+                      </TableCell>
+
+                      <TableCell className="py-2.5">
+                        <Badge variant={getExecutionStatusVariant(execution.status)}>
+                          {execution.status}
+                        </Badge>
+                      </TableCell>
+
+                      <TableCell className="py-2.5 text-xs text-muted-foreground">
+                        {formatDateTime(execution.started_at)}
+                      </TableCell>
+
+                      <TableCell className="py-2.5 text-xs text-muted-foreground">
+                        {formatDuration(execution.duration)}
+                      </TableCell>
+
+                      <TableCell className="max-w-xs py-2.5">
+                        <div
+                          className="truncate text-xs text-muted-foreground"
+                          title={execution.result_message || execution.extra_info || "-"}
+                        >
+                          {execution.result_message || execution.extra_info || "-"}
+                        </div>
+                      </TableCell>
+
+                      <TableCell className="py-2.5 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setLiveLogClientId(null)
+                              setLiveLogClientName("")
+                              setHistoryExecution(execution)
+                            }}
+                          >
+                            查看日志
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setDeleteExecutionTarget(execution)
+                            }}
+                          >
+                            删除
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
 
       <TokenDialog open={tokenOpen} onOpenChange={setTokenOpen} />
 
@@ -648,31 +1023,72 @@ function Remote() {
           open={!!dispatchClient}
           onOpenChange={() => setDispatchClient(null)}
           clientId={dispatchClient}
+          send={send}
+          onMessage={onMessage}
         />
       )}
 
-      <LogDialog
-        open={!!logClientId}
-        onOpenChange={() => setLogClientId(null)}
-        clientId={logClientId || ""}
-        clientName={logClientName}
+      <ExecutionLogDialog
+        open={isLiveDialogOpen || isHistoryDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setLiveLogClientId(null)
+            setLiveLogClientName("")
+            setHistoryExecution(null)
+          }
+        }}
+        title={dialogTitle}
+        subtitle={dialogSubtitle}
+        logs={dialogLogs}
+        isLoading={dialogLoading}
       />
 
       <AlertDialog open={!!stopTarget} onOpenChange={() => setStopTarget(null)}>
+          <AlertDialogContent>
+          <AlertDialogHeader>
+              <AlertDialogTitle>停止运行</AlertDialogTitle>
+            <AlertDialogDescription>
+                {`确定要向终端 ${stopTarget} 发送停止指令吗？`}
+              </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+              <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive hover:bg-destructive/90"
+              onClick={() => stopTarget && handleStop(stopTarget)}
+            >
+                确认停止
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={!!deleteExecutionTarget}
+        onOpenChange={(open) => {
+          if (!open && !deleteExecutionMutation.isPending) {
+            setDeleteExecutionTarget(null)
+          }
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>确认停止</AlertDialogTitle>
+            <AlertDialogTitle>删除运行记录</AlertDialogTitle>
             <AlertDialogDescription>
-              确定要强制停止终端 "{stopTarget}" 的当前任务吗？
+              删除后将同时清空这条运行记录及其日志，且无法恢复。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleteExecutionMutation.isPending}>取消</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive hover:bg-destructive/90"
-              onClick={() => stopTarget && stopMutation.mutate(stopTarget)}
+              disabled={deleteExecutionMutation.isPending}
+              onClick={(event) => {
+                event.preventDefault()
+                if (!deleteExecutionTarget) return
+                deleteExecutionMutation.mutate(deleteExecutionTarget.id)
+              }}
             >
-              确认停止
+              {deleteExecutionMutation.isPending ? "删除中..." : "确认删除"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -680,3 +1096,4 @@ function Remote() {
     </div>
   )
 }
+

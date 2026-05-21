@@ -96,6 +96,13 @@ export const winrobotApi = {
     return fetchApi<WinrobotAppsResponse>(`/api/v1/winrobot/recycle-apps?${params}`)
   },
 
+  /** 使用客户端 token 获取应用列表（用于远程下发时搜索应用） */
+  getAppsWithToken: (token: string, page = 1, size = 50, name = "") =>
+    fetchApi<WinrobotAppsResponse>("/api/v1/winrobot/apps-with-token", {
+      method: "POST",
+      body: JSON.stringify({ token, page, size, name }),
+    }),
+
   /** 迁移应用到目标账号 */
   migrateApp: (data: {
     source_yd_account_id: number
@@ -146,4 +153,43 @@ export const winrobotApi = {
     }
     return res.json() as Promise<{ app_id: string; app_name: string }>
   },
+}
+
+export interface ClientExecution {
+  id: number
+  client_id: string
+  client_name: string
+  app_id: string
+  app_name: string
+  params: Record<string, unknown>
+  status: string
+  started_at: string | null
+  finished_at: string | null
+  duration: number | null
+  result_message: string | null
+  extra_info?: string | null
+  created_at: string | null
+}
+
+export interface ClientExecutionLog {
+  id: number
+  execution_id: number
+  message: string
+  created_at: string | null
+}
+
+export const executionApi = {
+  list: (clientId?: string, skip = 0, limit = 50) => {
+    const params = new URLSearchParams({ skip: String(skip), limit: String(limit) })
+    if (clientId) params.set("clientId", clientId)
+    return fetchApi<ClientExecution[]>(`/v1/remote/executions?${params}`)
+  },
+
+  getLogs: (executionId: number) =>
+    fetchApi<ClientExecutionLog[]>(`/v1/remote/executions/${executionId}/logs`),
+
+  remove: (executionId: number) =>
+    fetchApi<{ success: boolean }>(`/v1/remote/executions/${executionId}`, {
+      method: "DELETE",
+    }),
 }

@@ -284,7 +284,7 @@ class WebSocketThread(QThread):
                 try:
                     time.sleep(30)
                     if self.ws and self.ws.sock and self.ws.sock.connected:
-                        self.send({"type": "HEARTBEAT"})
+                        self.send({"type": "HEARTBEAT", "clientId": self.client_id, "payload": {}})
                 except Exception:
                     break
         self._heartbeat_timer = threading.Thread(target=heartbeat_loop, daemon=True)
@@ -323,7 +323,8 @@ class WebSocketThread(QThread):
                     self._tl_read_positions[tlf] = tlf_size
                     records = parse_tasklog_data(new_data)
                     if records:
-                        log_texts = [r['text'] for r in records]
+                        now_str = datetime.now().strftime("%H:%M:%S")
+                        log_texts = [f"[{now_str}] {r['text']}" for r in records]
                         print(f"[sb monitor] sync {len(log_texts)} lines from {os.path.basename(tlf)}")
                         self.send({
                             "type": "LOG_SYNC",
@@ -356,11 +357,21 @@ class WebSocketThread(QThread):
                                 self._reported_idle = False
                                 # 新任务开始，重置 tasklog 读取位置
                                 self._tl_read_positions = {}
+                                self.send({
+                                    "type": "ENGINE_STATUS",
+                                    "clientId": self.client_id,
+                                    "payload": {"status": "running"},
+                                })
 
                             if ended and self._reported_running:
                                 print(f"[sb monitor] task ended detected")
                                 self._reported_running = False
                                 self._reported_idle = True
+                                self.send({
+                                    "type": "ENGINE_STATUS",
+                                    "clientId": self.client_id,
+                                    "payload": {"status": "idle"},
+                                })
 
                     # 任务运行中时同步 tasklog（ShadowBotWaitThread 活跃时跳过，避免重复推送）
                     if self._reported_running and not self._suppress_monitor_sync:
@@ -587,7 +598,8 @@ def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', 
                             new_data = f.read()
                             records = parse_tasklog_data(new_data)
                             if records:
-                                log_texts = [r['text'] for r in records]
+                                now_str = datetime.now().strftime("%H:%M:%S")
+                                log_texts = [f"[{now_str}] {r['text']}" for r in records]
                                 ws_thread.send({
                                     "type": "LOG_SYNC",
                                     "logs": log_texts
@@ -1173,6 +1185,20 @@ class MainWindow(QMainWindow):
             if kind == "STOP_CLIENT":
                 self._log_msg("[STOP_CLIENT] sending Ctrl+Alt+Q")
                 self._send_ctrl_alt_q()
+                return
+
+            # 处理 REQUEST_TOKEN（服务端请求提取本地 ShadowBot token）
+            if kind == "REQUEST_TOKEN":
+                request_id = d.get("requestId", "")
+                token = extract_shadowbot_token()
+                self._log_msg(f"[REQUEST_TOKEN] requestId={request_id}, token={'found' if token else 'not found'}")
+                if self.ws_thread:
+                    self.ws_thread.send({
+                        "type": "TOKEN_RESPONSE",
+                        "clientId": self.ws_thread.client_id,
+                        "requestId": request_id,
+                        "payload": {"token": token or ""}
+                    })
                 return
 
             # 处理 CMD_START（来自前端调度台，rebuild 协议）
