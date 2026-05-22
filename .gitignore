@@ -40,11 +40,12 @@ node_modules/
 .DS_Store
 Thumbs.db
 
-# Lock files (project uses pnpm)
+# Lock files
 package-lock.json
 
 # Client config (contains tokens)
 .config_rebuild.json
+client/xbot_client.log
 
 # Local AI / agent notes
 CLAUDE.md

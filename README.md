@@ -1,233 +1,261 @@
-# Full Stack FastAPI Template
+# Xbot Server FastAPI
 
-<a href="https://github.com/fastapi/full-stack-fastapi-template/actions?query=workflow%3A%22Test+Docker+Compose%22" target="_blank"><img src="https://github.com/fastapi/full-stack-fastapi-template/workflows/Test%20Docker%20Compose/badge.svg" alt="Test Docker Compose"></a>
-<a href="https://github.com/fastapi/full-stack-fastapi-template/actions?query=workflow%3A%22Test+Backend%22" target="_blank"><img src="https://github.com/fastapi/full-stack-fastapi-template/workflows/Test%20Backend/badge.svg" alt="Test Backend"></a>
-<a href="https://coverage-badge.samuelcolvin.workers.dev/redirect/fastapi/full-stack-fastapi-template" target="_blank"><img src="https://coverage-badge.samuelcolvin.workers.dev/fastapi/full-stack-fastapi-template.svg" alt="Coverage"></a>
+Xbot 是一个面向远程终端管理和任务调度的全栈项目，包含：
 
-## Technology Stack and Features
+- FastAPI 后端 API
+- React + Vite 管理后台
+- WebSocket 终端连接与远程下发能力
+- 应用任务、工作队列、角色权限、异地账号管理
+- 一个独立的 Windows 客户端脚本 `client/xbot_client.py`
 
-- ⚡ [**FastAPI**](https://fastapi.tiangolo.com) for the Python backend API.
-  - 🧰 [SQLModel](https://sqlmodel.tiangolo.com) for the Python SQL database interactions (ORM).
-  - 🔍 [Pydantic](https://docs.pydantic.dev), used by FastAPI, for the data validation and settings management.
-  - 💾 [PostgreSQL](https://www.postgresql.org) as the SQL database.
-- 🚀 [React](https://react.dev) for the frontend.
-  - 💃 Using TypeScript, hooks, [Vite](https://vitejs.dev), and other parts of a modern frontend stack.
-  - 🎨 [Tailwind CSS](https://tailwindcss.com) and [shadcn/ui](https://ui.shadcn.com) for the frontend components.
-  - 🤖 An automatically generated frontend client.
-  - 🧪 [Playwright](https://playwright.dev) for End-to-End testing.
-  - 🦇 Dark mode support.
-- 🐋 [Docker Compose](https://www.docker.com) for development and production.
-- 🔒 Secure password hashing by default.
-- 🔑 JWT (JSON Web Token) authentication.
-- 📫 Email based password recovery.
-- 📬 [Mailcatcher](https://mailcatcher.me) for local email testing during development.
-- ✅ Tests with [Pytest](https://pytest.org).
-- 📞 [Traefik](https://traefik.io) as a reverse proxy / load balancer.
-- 🚢 Deployment instructions using Docker Compose, including how to set up a frontend Traefik proxy to handle automatic HTTPS certificates.
-- 🏭 CI (continuous integration) and CD (continuous deployment) based on GitHub Actions.
+这个仓库已经不是原始 `full-stack-fastapi-template` 的示例站点，实际业务围绕“终端接入、远程执行、执行日志、队列调度”展开。
 
-### Dashboard Login
+## 技术栈
 
-[![API docs](img/login.png)](https://github.com/fastapi/full-stack-fastapi-template)
+- 后端：FastAPI、SQLModel、Pydantic、Alembic、PostgreSQL
+- 前端：React 19、TypeScript、Vite、TanStack Router、TanStack Query、Tailwind CSS、shadcn/ui
+- 通信：REST API + WebSocket
+- 开发与部署：Docker Compose
 
-### Dashboard - Admin
+## 主要功能
 
-[![API docs](img/dashboard.png)](https://github.com/fastapi/full-stack-fastapi-template)
+- 用户登录、资料维护、修改密码
+- 用户管理、角色管理、权限控制
+- 终端令牌管理
+- 远程终端在线状态查看
+- 远程任务下发、执行记录、日志查看
+- 应用任务管理
+- 工作队列与队列项管理
+- 异地账号管理
+- 仪表盘统计
+- WinRobot / ShadowBot 相关导入与调用接口
 
-### Dashboard - Items
+## 目录结构
 
-[![API docs](img/dashboard-items.png)](https://github.com/fastapi/full-stack-fastapi-template)
-
-### Dashboard - Dark Mode
-
-[![API docs](img/dashboard-dark.png)](https://github.com/fastapi/full-stack-fastapi-template)
-
-### Interactive API Documentation
-
-[![API docs](img/docs.png)](https://github.com/fastapi/full-stack-fastapi-template)
-
-## How To Use It
-
-You can **just fork or clone** this repository and use it as is.
-
-✨ It just works. ✨
-
-### How to Use a Private Repository
-
-If you want to have a private repository, GitHub won't allow you to simply fork it as it doesn't allow changing the visibility of forks.
-
-But you can do the following:
-
-- Create a new GitHub repo, for example `my-full-stack`.
-- Clone this repository manually, set the name with the name of the project you want to use, for example `my-full-stack`:
-
-```bash
-git clone git@github.com:fastapi/full-stack-fastapi-template.git my-full-stack
+```text
+.
+├── backend/               # FastAPI 后端
+├── frontend/              # React 管理后台
+├── scripts/               # 顶层辅助脚本
+├── compose.yml            # 基础容器编排
+├── compose.override.yml   # 本地开发覆盖配置
+├── development.md         # 开发说明
+└── client/                # Windows 客户端与本地配置
 ```
 
-- Enter into the new directory:
+## 快速启动
 
-```bash
-cd my-full-stack
+### 1. 准备 `.env`
+
+项目根目录需要 `.env`。如果你本地还没有，可以先创建最小可用版本：
+
+```env
+DOMAIN=localhost
+STACK_NAME=xbot
+ENVIRONMENT=local
+
+PROJECT_NAME=XbotProject
+SECRET_KEY=changeme_secret_key
+JWT_SECRET_KEY=
+STORAGE_SECRET_KEY=
+
+FIRST_SUPERUSER=admin
+FIRST_SUPERUSER_EMAIL=admin@xbot.local
+FIRST_SUPERUSER_PASSWORD=admin123
+
+POSTGRES_SERVER=db
+POSTGRES_PORT=5432
+POSTGRES_DB=app
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=postgres
+
+DATABASE_URL=postgresql://postgres:postgres@db:5432/app
+
+FRONTEND_HOST=http://localhost:5173
+BACKEND_CORS_ORIGINS=http://localhost:5173
 ```
 
-- Set the new origin to your new repository, copy it from the GitHub interface, for example:
+说明：
+
+- Docker 环境下，后端连库地址通常是 `db:5432`
+- 如果你在宿主机本地运行后端，`DATABASE_URL` 需要改成 `localhost:5432`
+- `compose.override.yml` 将前端容器映射到 `5173`
+
+### 2. Docker 方式启动整套环境
+
+在项目根目录运行：
 
 ```bash
-git remote set-url origin git@github.com:octocat/my-full-stack.git
+docker compose watch
 ```
 
-- Add this repo as another "remote" to allow you to get updates later:
+启动后可访问：
+
+- 前端：`http://localhost:5173`
+- 后端：`http://localhost:8000`
+- Swagger：`http://localhost:8000/docs`
+- Adminer：`http://localhost:8080`
+- MailCatcher：`http://localhost:1080`
+- Traefik 控制台：`http://localhost:8090`
+
+### 3. 分开本地开发
+
+如果你想前后端分开运行，常见方式是：
+
+1. 用 Docker 启动数据库和附属服务
+2. 本地启动后端
+3. 本地启动前端
+
+先启动基础服务：
 
 ```bash
-git remote add upstream git@github.com:fastapi/full-stack-fastapi-template.git
+docker compose up -d db adminer mailcatcher
 ```
 
-- Push the code to your new repository:
+然后本地启动后端：
 
 ```bash
-git push -u origin master
+cd backend
+uv sync
+source .venv/bin/activate
+fastapi dev app/main.py
 ```
 
-### Update From the Original Template
-
-After cloning the repository, and after doing changes, you might want to get the latest changes from this original template.
-
-- Make sure you added the original repository as a remote, you can check it with:
+再本地启动前端：
 
 ```bash
-git remote -v
-
-origin    git@github.com:octocat/my-full-stack.git (fetch)
-origin    git@github.com:octocat/my-full-stack.git (push)
-upstream    git@github.com:fastapi/full-stack-fastapi-template.git (fetch)
-upstream    git@github.com:fastapi/full-stack-fastapi-template.git (push)
+cd frontend
+bun install
+bun run dev
 ```
 
-- Pull the latest changes without merging:
+如果你走仓库根目录 workspace 脚本，也可以直接：
 
 ```bash
-git pull --no-commit upstream master
+pnpm install
+pnpm dev
 ```
 
-This will download the latest changes from this template without committing them, that way you can check everything is right before committing.
+此时通常访问：
 
-- If there are conflicts, solve them in your editor.
+- 前端：`http://localhost:5173`
+- 后端：`http://localhost:8000`
 
-- Once you are done, commit the changes:
+## 后端核心模块
+
+后端入口：
+
+- `backend/app/main.py`
+- `backend/app/api/main.py`
+
+核心路由模块：
+
+- `auth`：认证与个人资料
+- `users`：用户管理
+- `roles`：角色与权限
+- `apps`：应用任务
+- `terminal-tokens`：终端令牌
+- `work-queues`：工作队列
+- `yd-accounts`：异地账号
+- `dashboard`：统计信息
+- `winrobot`：外部机器人/应用导入相关接口
+- `ws`：WebSocket、远程下发、执行日志、在线终端
+
+## 前端页面概览
+
+主要页面位于 `frontend/src/routes`：
+
+- `login` / `signup` / `recover-password`
+- `admin`
+- `roles`
+- `apps`
+- `remote`
+- `work-queue`
+- `yd-accounts`
+- `settings`
+- `system-settings`
+
+## 常用命令
+
+顶层：
 
 ```bash
-git merge --continue
+docker compose watch
+bash scripts/generate-client.sh
+bash scripts/test.sh
 ```
 
-### Configure
-
-You can then update configs in the `.env` files to customize your configurations.
-
-Before deploying it, make sure you change at least the values for:
-
-- `SECRET_KEY`
-- `FIRST_SUPERUSER_PASSWORD`
-- `POSTGRES_PASSWORD`
-
-You can (and should) pass these as environment variables from secrets.
-
-Read the [deployment.md](./deployment.md) docs for more details.
-
-### Generate Secret Keys
-
-Some environment variables in the `.env` file have a default value of `changethis`.
-
-You have to change them with a secret key, to generate secret keys you can run the following command:
+后端：
 
 ```bash
-python -c "import secrets; print(secrets.token_urlsafe(32))"
+cd backend
+uv sync
+fastapi dev app/main.py
+bash scripts/test.sh
 ```
 
-Copy the content and use that as password / secret key. And run that again to generate another secure key.
-
-## How To Use It - Alternative With Copier
-
-This repository also supports generating a new project using [Copier](https://copier.readthedocs.io).
-
-It will copy all the files, ask you configuration questions, and update the `.env` files with your answers.
-
-### Install Copier
-
-You can install Copier with:
+前端：
 
 ```bash
-pip install copier
+cd frontend
+bun install
+bun run dev
+bun run build
+bun run test
 ```
 
-Or better, if you have [`pipx`](https://pipx.pypa.io/), you can run it with:
+或者在仓库根目录执行：
 
 ```bash
-pipx install copier
+pnpm install
+pnpm dev
+pnpm test
 ```
 
-**Note**: If you have `pipx`, installing copier is optional, you could run it directly.
+## OpenAPI Client 生成
 
-### Generate a Project With Copier
-
-Decide a name for your new project's directory, you will use it below. For example, `my-awesome-project`.
-
-Go to the directory that will be the parent of your project, and run the command with your project's name:
+当前项目使用后端 OpenAPI schema 生成前端客户端。后端接口变更后，执行：
 
 ```bash
-copier copy https://github.com/fastapi/full-stack-fastapi-template my-awesome-project --trust
+bash scripts/generate-client.sh
 ```
 
-If you have `pipx` and you didn't install `copier`, you can run it directly:
+该脚本会：
+
+1. 从后端导出 OpenAPI JSON
+2. 写入 `frontend/openapi.json`
+3. 重新生成前端客户端
+4. 执行前端 lint
+
+## 测试
+
+后端测试：
 
 ```bash
-pipx run copier copy https://github.com/fastapi/full-stack-fastapi-template my-awesome-project --trust
+cd backend
+bash scripts/test.sh
 ```
 
-**Note** the `--trust` option is necessary to be able to execute a [post-creation script](https://github.com/fastapi/full-stack-fastapi-template/blob/master/.copier/update_dotenv.py) that updates your `.env` files.
+整仓集成测试：
 
-### Input Variables
+```bash
+bash scripts/test.sh
+```
 
-Copier will ask you for some data, you might want to have at hand before generating the project.
+前端 E2E：
 
-But don't worry, you can just update any of that in the `.env` files afterwards.
+```bash
+cd frontend
+bun run test
+```
 
-The input variables, with their default values (some auto generated) are:
+## 相关文档
 
-- `project_name`: (default: `"FastAPI Project"`) The name of the project, shown to API users (in .env).
-- `stack_name`: (default: `"fastapi-project"`) The name of the stack used for Docker Compose labels and project name (no spaces, no periods) (in .env).
-- `secret_key`: (default: `"changethis"`) The secret key for the project, used for security, stored in .env, you can generate one with the method above.
-- `first_superuser`: (default: `"admin@example.com"`) The email of the first superuser (in .env).
-- `first_superuser_password`: (default: `"changethis"`) The password of the first superuser (in .env).
-- `smtp_host`: (default: "") The SMTP server host to send emails, you can set it later in .env.
-- `smtp_user`: (default: "") The SMTP server user to send emails, you can set it later in .env.
-- `smtp_password`: (default: "") The SMTP server password to send emails, you can set it later in .env.
-- `emails_from_email`: (default: `"info@example.com"`) The email account to send emails from, you can set it later in .env.
-- `postgres_password`: (default: `"changethis"`) The password for the PostgreSQL database, stored in .env, you can generate one with the method above.
-- `sentry_dsn`: (default: "") The DSN for Sentry, if you are using it, you can set it later in .env.
-
-## Backend Development
-
-Backend docs: [backend/README.md](./backend/README.md).
-
-## Frontend Development
-
-Frontend docs: [frontend/README.md](./frontend/README.md).
-
-## Deployment
-
-Deployment docs: [deployment.md](./deployment.md).
-
-## Development
-
-General development docs: [development.md](./development.md).
-
-This includes using Docker Compose, custom local domains, `.env` configurations, etc.
-
-## Release Notes
-
-Check the file [release-notes.md](./release-notes.md).
+- [backend/README.md](./backend/README.md)
+- [frontend/README.md](./frontend/README.md)
+- [development.md](./development.md)
+- [deployment.md](./deployment.md)
 
 ## License
 
-The Full Stack FastAPI Template is licensed under the terms of the MIT license.
+MIT
