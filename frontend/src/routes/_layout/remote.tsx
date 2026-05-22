@@ -122,6 +122,14 @@ function getTerminalDisplayName(terminal: any) {
   return terminal.clientName || terminal.tokenName || terminal.hostname || terminal.clientId || terminal.id
 }
 
+const stickyActionCellClass =
+  "sticky right-0 z-10 bg-background shadow-[-12px_0_12px_-12px_rgba(0,0,0,0.18)]"
+
+const stickyActionHeadClass = cn(
+  stickyActionCellClass,
+  "z-20 bg-muted/95 backdrop-blur supports-[backdrop-filter]:bg-muted/80",
+)
+
 export const Route = createFileRoute("/_layout/remote")({
   component: Remote,
   head: () => ({ meta: [{ title: "远程终端 - XbotProject" }] }),
@@ -711,6 +719,21 @@ function Remote() {
     if (historyExecution) void refetchHistoryLogs()
   }
 
+  useEffect(() => {
+    const unsubscribeCmdResult = onMessage("CMD_RESULT", () => {
+      void queryClient.invalidateQueries({ queryKey: ["client-executions"] })
+      if (historyExecution) {
+        void queryClient.invalidateQueries({
+          queryKey: ["client-execution-logs", historyExecution.id],
+        })
+      }
+    })
+
+    return () => {
+      unsubscribeCmdResult()
+    }
+  }, [historyExecution, onMessage, queryClient])
+
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -760,7 +783,7 @@ function Remote() {
                 <TableHead>系统</TableHead>
                 <TableHead>状态</TableHead>
                 <TableHead>最后心跳</TableHead>
-                <TableHead className="w-28">操作</TableHead>
+                <TableHead className={cn("w-28", stickyActionHeadClass)}>操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -815,7 +838,7 @@ function Remote() {
                       : "-"}
                   </TableCell>
 
-                  <TableCell className="py-2.5">
+                  <TableCell className={cn("py-2.5", stickyActionCellClass)}>
                     <div className="flex gap-1">
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -923,7 +946,7 @@ function Remote() {
                     <TableHead>开始时间</TableHead>
                     <TableHead>耗时</TableHead>
                     <TableHead>结果</TableHead>
-                    <TableHead className="w-40 text-right">操作</TableHead>
+                    <TableHead className={cn("w-40 text-right", stickyActionHeadClass)}>操作</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -980,7 +1003,7 @@ function Remote() {
                         </div>
                       </TableCell>
 
-                      <TableCell className="py-2.5 text-right">
+                      <TableCell className={cn("py-2.5 text-right", stickyActionCellClass)}>
                         <div className="flex items-center justify-end gap-1">
                           <Button
                             variant="ghost"
@@ -1096,4 +1119,3 @@ function Remote() {
     </div>
   )
 }
-

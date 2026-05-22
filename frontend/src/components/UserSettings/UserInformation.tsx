@@ -24,7 +24,7 @@ import { handleError } from "@/utils"
 const formSchema = z.object({
   first_name: z.string().max(30).optional(),
   last_name: z.string().max(30).optional(),
-  email: z.string().email({ message: "Invalid email address" }),
+  email: z.string().email({ message: "邮箱格式不正确" }),
 })
 
 type FormData = z.infer<typeof formSchema>
@@ -54,7 +54,7 @@ const UserInformation = () => {
     mutationFn: (data: AuthUpdateProfileData) =>
       AuthService.updateProfile(data),
     onSuccess: () => {
-      showSuccessToast("User updated successfully")
+      showSuccessToast("个人资料已更新")
       toggleEditMode()
     },
     onError: handleError.bind(showErrorToast),
@@ -77,12 +77,17 @@ const UserInformation = () => {
   }
 
   return (
-    <div className="max-w-md">
-      <h3 className="text-lg font-semibold py-4">User Information</h3>
+    <div className="max-w-2xl">
+      <div className="mb-6">
+        <h3 className="text-lg font-semibold">个人资料</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          维护当前账户的基础信息，用于页面展示与身份识别。
+        </p>
+      </div>
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
-          className="flex flex-col gap-4"
+          className="grid gap-5 sm:grid-cols-2"
         >
           <FormField
             control={form.control}
@@ -90,7 +95,7 @@ const UserInformation = () => {
             render={({ field }) =>
               editMode ? (
                 <FormItem>
-                  <FormLabel>First name</FormLabel>
+                  <FormLabel>名</FormLabel>
                   <FormControl>
                     <Input type="text" {...field} />
                   </FormControl>
@@ -98,14 +103,14 @@ const UserInformation = () => {
                 </FormItem>
               ) : (
                 <FormItem>
-                  <FormLabel>First name</FormLabel>
+                  <FormLabel>名</FormLabel>
                   <p
                     className={cn(
-                      "py-2 truncate max-w-sm",
+                      "rounded-md border bg-muted/30 px-3 py-2.5 truncate max-w-sm",
                       !field.value && "text-muted-foreground",
                     )}
                   >
-                    {field.value || "N/A"}
+                    {field.value || "未填写"}
                   </p>
                 </FormItem>
               )
@@ -117,7 +122,7 @@ const UserInformation = () => {
             render={({ field }) =>
               editMode ? (
                 <FormItem>
-                  <FormLabel>Last name</FormLabel>
+                  <FormLabel>姓</FormLabel>
                   <FormControl>
                     <Input type="text" {...field} />
                   </FormControl>
@@ -125,14 +130,14 @@ const UserInformation = () => {
                 </FormItem>
               ) : (
                 <FormItem>
-                  <FormLabel>Last name</FormLabel>
+                  <FormLabel>姓</FormLabel>
                   <p
                     className={cn(
-                      "py-2 truncate max-w-sm",
+                      "rounded-md border bg-muted/30 px-3 py-2.5 truncate max-w-sm",
                       !field.value && "text-muted-foreground",
                     )}
                   >
-                    {field.value || "N/A"}
+                    {field.value || "未填写"}
                   </p>
                 </FormItem>
               )
@@ -143,22 +148,22 @@ const UserInformation = () => {
             name="email"
             render={({ field }) =>
               editMode ? (
-                <FormItem>
-                  <FormLabel>Email</FormLabel>
+                <FormItem className="sm:col-span-2">
+                  <FormLabel>邮箱</FormLabel>
                   <FormControl>
                     <Input type="email" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               ) : (
-                <FormItem>
-                  <FormLabel>Email</FormLabel>
-                  <p className="py-2 truncate max-w-sm">{field.value}</p>
+                <FormItem className="sm:col-span-2">
+                  <FormLabel>邮箱</FormLabel>
+                  <p className="rounded-md border bg-muted/30 px-3 py-2.5 truncate max-w-md">{field.value}</p>
                 </FormItem>
               )
             }
           />
-          <div className="flex gap-3">
+          <div className="flex gap-3 sm:col-span-2">
             {editMode ? (
               <>
                 <LoadingButton
@@ -166,7 +171,7 @@ const UserInformation = () => {
                   loading={mutation.isPending}
                   disabled={!form.formState.isDirty}
                 >
-                  Save
+                  保存修改
                 </LoadingButton>
                 <Button
                   type="button"
@@ -174,12 +179,12 @@ const UserInformation = () => {
                   onClick={onCancel}
                   disabled={mutation.isPending}
                 >
-                  Cancel
+                  取消
                 </Button>
               </>
             ) : (
               <Button type="button" onClick={toggleEditMode}>
-                Edit
+                编辑资料
               </Button>
             )}
           </div>

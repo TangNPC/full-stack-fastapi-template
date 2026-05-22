@@ -6,15 +6,51 @@ import sys
 import json
 import struct
 import re
+import base64
+import logging
 import winreg
 import subprocess
 import time
+from logging.handlers import RotatingFileHandler
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QLineEdit, QTextEdit, QFrame
 )
 from PySide6.QtCore import Qt, QThread, Signal, QSharedMemory
 import websocket
+
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+LOG_FILE = os.path.join(BASE_DIR, "xbot_client.log")
+
+logger = logging.getLogger("xbot_client")
+if not logger.handlers:
+    logger.setLevel(logging.INFO)
+    formatter = logging.Formatter(
+        "%(asctime)s [%(levelname)s] %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+
+    file_handler = RotatingFileHandler(
+        LOG_FILE,
+        maxBytes=1_048_576,
+        backupCount=3,
+        encoding="utf-8",
+    )
+    file_handler.setFormatter(formatter)
+    logger.addHandler(file_handler)
+
+    stream_handler = logging.StreamHandler(sys.stdout)
+    stream_handler.setFormatter(formatter)
+    logger.addHandler(stream_handler)
+
+
+def debug_log(message: str, level: int = logging.INFO):
+    """统一调试日志输出入口。"""
+    logger.log(level, message)
+
+
+MAX_UI_LOG_LINES = 1000
 
 
 def extract_shadowbot_token():
@@ -48,20 +84,33 @@ def extract_shadowbot_token():
     return tokens[-1] if tokens else None
 
 
-def find_shadowbot_path():
-    """从注册表查找 ShadowBot.exe 安装路径"""
-    # URL Scheme 注册表（DefaultIcon 包含 exe 路径，格式如 "D:\...\ShadowBot.exe,0"）
-    def parse_icon_path(value):
-        if not value:
-            return None
-        value = value.strip('"')
-        # 去掉 ",0" 等图标索引后缀
-        if ',' in value:
-            value = value.rsplit(',', 1)[0]
-        if os.path.exists(value):
-            return value
+def parse_shadowbot_icon_path(value):
+    if not value:
         return None
+    value = value.strip('"')
+    if ',' in value:
+        value = value.rsplit(',', 1)[0]
+    if os.path.exists(value):
+        return value
+    return None
 
+
+def resolve_shadowbot_candidate(value: str | None):
+    if not value or not isinstance(value, str):
+        return None
+    value = value.strip('"')
+    if "ShadowBot.exe" in value:
+        return value
+    if "shadowbot" in value.lower() and value.endswith(".exe"):
+        return value
+    if os.path.isdir(value):
+        exe = os.path.join(value, "ShadowBot.exe")
+        if os.path.exists(exe):
+            return exe
+    return None
+
+
+def try_shadowbot_default_icon_paths():
     for hkey, subkey in [
         (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Classes\ShadowBot\DefaultIcon"),
         (winreg.HKEY_CLASSES_ROOT, r"ShadowBot\DefaultIcon"),
@@ -69,12 +118,15 @@ def find_shadowbot_path():
         try:
             with winreg.OpenKey(hkey, subkey) as key:
                 value, _ = winreg.QueryValueEx(key, "")
-                result = parse_icon_path(value)
+                result = parse_shadowbot_icon_path(value)
                 if result:
                     return result
-        except:
-            pass
+        except Exception as e:
+            debug_log(f"[shadowbot] registry lookup failed: {subkey}: {e}", logging.DEBUG)
+    return None
 
+
+def try_shadowbot_registry_keys():
     keys = [
         (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\ShadowBot"),
         (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\ShadowBot"),
@@ -89,28 +141,22 @@ def find_shadowbot_path():
                     try:
                         name, value, _ = winreg.EnumValue(key, i)
                         i += 1
-                        if name and value and isinstance(value, str):
-                            value = value.strip('"')
-                            if "ShadowBot.exe" in value:
-                                return value
-                            elif "shadowbot" in value.lower() and value.endswith(".exe"):
-                                return value
-                            elif os.path.isdir(value):
-                                exe = os.path.join(value, "ShadowBot.exe")
-                                if os.path.exists(exe):
-                                    return exe
+                        result = resolve_shadowbot_candidate(value if name else None)
+                        if result:
+                            return result
                     except OSError:
                         break
-        except WindowsError:
-            pass
+        except OSError as e:
+            debug_log(f"[shadowbot] registry scan failed: {subkey}: {e}", logging.DEBUG)
+    return None
 
-    # 搜索 Uninstall 注册表（更全面的方式）
+
+def try_shadowbot_uninstall_keys():
     uninstall_guids = [
         r"{CD0C508E-D6A7-48D3-93D7-269FA68A1440}_is1",
     ]
-    
+
     for hkey in [winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER]:
-        # 先尝试已知的 GUID
         for guid in uninstall_guids:
             try:
                 subkey = rf"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{guid}"
@@ -118,17 +164,12 @@ def find_shadowbot_path():
                     display_name, _ = winreg.QueryValueEx(key, "DisplayName")
                     if display_name and "ShadowBot" in str(display_name):
                         install_location, _ = winreg.QueryValueEx(key, "InstallLocation")
-                        if install_location:
-                            install_location = install_location.strip('"')
-                            exe_path = os.path.join(install_location, "ShadowBot.exe")
-                            if os.path.exists(exe_path):
-                                return exe_path
-                            if os.path.exists(install_location):
-                                return install_location
-            except:
-                pass
-        
-        # 再遍历所有卸载项
+                        result = resolve_shadowbot_candidate(install_location)
+                        if result:
+                            return result
+            except Exception as e:
+                debug_log(f"[shadowbot] uninstall guid lookup failed: {guid}: {e}", logging.DEBUG)
+
         try:
             uninstall_key = winreg.OpenKey(hkey, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")
             for i in range(winreg.QueryInfoKey(uninstall_key)[0]):
@@ -137,33 +178,24 @@ def find_shadowbot_path():
                     full_path = rf"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{name}"
                     with winreg.OpenKey(hkey, full_path) as key:
                         display_name, _ = winreg.QueryValueEx(key, "DisplayName")
-                        if display_name and "ShadowBot" in str(display_name):
-                            install_location, _ = winreg.QueryValueEx(key, "InstallLocation")
-                            if install_location:
-                                install_location = install_location.strip('"')
-                                exe_path = os.path.join(install_location, "ShadowBot.exe")
-                                if os.path.exists(exe_path):
-                                    return exe_path
-                                if os.path.exists(install_location):
-                                    return install_location
-                            # 尝试其他可能的路径值
-                            for val_name in ["InstallPath", "Path", "Executable"]:
-                                try:
-                                    val, _ = winreg.QueryValueEx(key, val_name)
-                                    if val:
-                                        val = str(val).strip('"')
-                                        exe_path = os.path.join(val, "ShadowBot.exe")
-                                        if os.path.exists(exe_path):
-                                            return exe_path
-                                        if os.path.exists(val):
-                                            return val
-                                except:
-                                    pass
-                except:
-                    pass
-        except:
-            pass
+                        if not display_name or "ShadowBot" not in str(display_name):
+                            continue
+                        for val_name in ["InstallLocation", "InstallPath", "Path", "Executable"]:
+                            try:
+                                val, _ = winreg.QueryValueEx(key, val_name)
+                                result = resolve_shadowbot_candidate(val)
+                                if result:
+                                    return result
+                            except Exception as e:
+                                debug_log(f"[shadowbot] alternate install value lookup failed: {val_name}: {e}", logging.DEBUG)
+                except Exception as e:
+                    debug_log(f"[shadowbot] uninstall item parse failed: {name}: {e}", logging.DEBUG)
+        except Exception as e:
+            debug_log(f"[shadowbot] uninstall registry traversal failed: {e}", logging.DEBUG)
+    return None
 
+
+def try_shadowbot_guess_paths():
     guess_paths = [
         r"C:\Program Files\ShadowBot\ShadowBot.exe",
         r"C:\Program Files (x86)\ShadowBot\ShadowBot.exe",
@@ -173,60 +205,145 @@ def find_shadowbot_path():
     for guess in guess_paths:
         if os.path.exists(guess):
             return guess
-
     return None
 
 
+def find_shadowbot_path():
+    """从注册表查找 ShadowBot.exe 安装路径"""
+    for resolver in (
+        try_shadowbot_default_icon_paths,
+        try_shadowbot_registry_keys,
+        try_shadowbot_uninstall_keys,
+        try_shadowbot_guess_paths,
+    ):
+        result = resolver()
+        if result:
+            return result
+    return None
+
+
+def extract_shadowbot_args(cmd: str) -> str:
+    return cmd.split("?", 1)[1] if "?" in cmd else ""
+
+
+def build_command_result(kind: str, success: bool, output: str, pid: int | None = None, shadowbot_args: str = "") -> dict:
+    return {
+        "kind": kind,
+        "success": success,
+        "pid": pid,
+        "shadowbot_args": shadowbot_args,
+        "output": output,
+    }
+
+
+def send_ctrl_alt_q():
+    """发送 Ctrl+Alt+Q 热键。"""
+    import ctypes
+
+    vk_control = 0x11
+    vk_menu = 0x12
+    vk_q = 0x51
+    keyeventf_keyup = 0x0002
+
+    user32 = ctypes.windll.user32
+    user32.keybd_event(vk_control, 0, 0, 0)
+    user32.keybd_event(vk_menu, 0, 0, 0)
+    user32.keybd_event(vk_q, 0, 0, 0)
+    user32.keybd_event(vk_q, 0, keyeventf_keyup, 0)
+    user32.keybd_event(vk_menu, 0, keyeventf_keyup, 0)
+    user32.keybd_event(vk_control, 0, keyeventf_keyup, 0)
+
+
 def run_command(cmd):
-    """执行命令并返回结果（不含 ShadowBot 任务等待）"""
-    print(f"[DEBUG run_command ENTRY] cmd={cmd!r}")
-    import shlex
+    """执行命令并返回结构化结果（不含 ShadowBot 任务等待）"""
+    debug_log(f"[DEBUG run_command ENTRY] cmd={cmd!r}")
 
     if "shadowbot:run" in cmd.lower():
         shadowbot_path = find_shadowbot_path()
-        print(f"[DEBUG] shadowbot_path={shadowbot_path!r}")
+        debug_log(f"[DEBUG] shadowbot_path={shadowbot_path!r}")
 
         if shadowbot_path:
             try:
-                # 保留完整的 shadowbot:Run? 后面的所有参数
-                shadowbot_args = cmd.split("?", 1)[1] if "?" in cmd else ""
-                
+                shadowbot_args = extract_shadowbot_args(cmd)
+
                 # 启动 ShadowBot
                 full_cmd = f'"{shadowbot_path}" "shadowbot:Run?{shadowbot_args}"'
-                print(f"[DEBUG] executing: {full_cmd}")
+                debug_log(f"[DEBUG] executing: {full_cmd}")
                 proc = subprocess.Popen(
                     full_cmd,
                     shell=True
                 )
-                
-                return proc.pid, shadowbot_args
+
+                return build_command_result(
+                    kind="shadowbot",
+                    success=True,
+                    pid=proc.pid,
+                    shadowbot_args=shadowbot_args,
+                    output=f"ShadowBot launched (pid={proc.pid})",
+                )
                 
             except Exception as e:
-                return f"Error launching ShadowBot via exe: {e}", ""
+                return build_command_result(
+                    kind="shadowbot",
+                    success=False,
+                    pid=None,
+                    shadowbot_args="",
+                    output=f"Error launching ShadowBot via exe: {e}",
+                )
         else:
             # 注册表找不到，退回用 URL scheme
             try:
-                url = f"shadowbot:Run?{cmd.split('?', 1)[1] if '?' in cmd else ''}"
-                print(f"[DEBUG] trying os.startfile({url!r})")
+                shadowbot_args = extract_shadowbot_args(cmd)
+                url = f"shadowbot:Run?{shadowbot_args}"
+                debug_log(f"[DEBUG] trying os.startfile({url!r})")
                 os.startfile(url)
-                return f"Launched via URL scheme: {url}", ""
+                return build_command_result(
+                    kind="shadowbot",
+                    success=False,
+                    pid=None,
+                    shadowbot_args=shadowbot_args,
+                    output=(
+                        f"Launched via URL scheme: {url}. "
+                        "Task completion tracking is unavailable without a ShadowBot executable path."
+                    ),
+                )
             except Exception as e:
-                return f"Error: ShadowBot not found, URL scheme failed: {e}", ""
+                return build_command_result(
+                    kind="shadowbot",
+                    success=False,
+                    pid=None,
+                    shadowbot_args="",
+                    output=f"Error: ShadowBot not found, URL scheme failed: {e}",
+                )
 
     try:
+        use_shell = sys.platform == "win32"
         result = subprocess.run(
-            shlex.split(cmd) if sys.platform != "win32" else cmd,
-            shell=True,
+            cmd,
+            shell=use_shell,
             capture_output=True,
             text=True,
             timeout=30
         )
         output = result.stderr or result.stdout
-        return output.strip() if output.strip() else "(no output)", ""
+        output = output.strip() if output.strip() else "(no output)"
+        return build_command_result(
+            kind="command",
+            success=result.returncode == 0,
+            output=output,
+        )
     except subprocess.TimeoutExpired:
-        return "Command timed out", ""
+        return build_command_result(
+            kind="command",
+            success=False,
+            output="Command timed out",
+        )
     except Exception as e:
-        return f"Error: {str(e)}", ""
+        return build_command_result(
+            kind="command",
+            success=False,
+            output=f"Error: {str(e)}",
+        )
 
 
 def extract_robot_uuid(shadowbot_args):
@@ -272,6 +389,8 @@ class WebSocketThread(QThread):
         self._running = True
         self._retry_count = 0
         self._heartbeat_timer = None
+        self._heartbeat_generation = 0
+        self._should_reconnect = True
         # 从配置文件加载客户端ID
         self.client_id = load_client_id()
         self.hostname = os.environ.get("COMPUTERNAME", os.environ.get("HOSTNAME", "unknown"))
@@ -279,11 +398,22 @@ class WebSocketThread(QThread):
 
     def _start_heartbeat(self):
         """启动心跳定时器"""
+        if self._heartbeat_timer and self._heartbeat_timer.is_alive():
+            return
+
+        self._heartbeat_generation += 1
+        generation = self._heartbeat_generation
+
         def heartbeat_loop():
-            while self._running and self.ws:
+            while self._running and generation == self._heartbeat_generation:
                 try:
                     time.sleep(30)
-                    if self.ws and self.ws.sock and self.ws.sock.connected:
+                    if (
+                        self.ws
+                        and self.ws.sock
+                        and self.ws.sock.connected
+                        and generation == self._heartbeat_generation
+                    ):
                         self.send({"type": "HEARTBEAT", "clientId": self.client_id, "payload": {}})
                 except Exception:
                     break
@@ -307,34 +437,28 @@ class WebSocketThread(QThread):
 
         def sync_tasklogs():
             try:
-                tasklog_files = find_tasklog_files()
+                active_updates = []
                 now = time.time()
-                active = [f for f in tasklog_files if now - os.path.getmtime(f) <= 30]
-                if active:
-                    print(f"[sb monitor] {len(active)} active tasklog files")
-                for tlf in active:
-                    tlf_size = os.path.getsize(tlf)
-                    last_pos = self._tl_read_positions.get(tlf, 0)
-                    if tlf_size <= last_pos:
+                for tasklog_file, records in read_new_tasklog_records(self._tl_read_positions):
+                    if now - os.path.getmtime(tasklog_file) > 30:
                         continue
-                    with open(tlf, 'rb') as f:
-                        f.seek(last_pos)
-                        new_data = f.read()
-                    self._tl_read_positions[tlf] = tlf_size
-                    records = parse_tasklog_data(new_data)
-                    if records:
-                        now_str = datetime.now().strftime("%H:%M:%S")
-                        log_texts = [f"[{now_str}] {r['text']}" for r in records]
-                        print(f"[sb monitor] sync {len(log_texts)} lines from {os.path.basename(tlf)}")
-                        self.send({
-                            "type": "LOG_SYNC",
-                            "logs": log_texts
-                        })
+                    active_updates.append((tasklog_file, records))
+
+                if active_updates:
+                    debug_log(f"[sb monitor] {len(active_updates)} active tasklog files")
+
+                for tasklog_file, records in active_updates:
+                    log_texts = format_tasklog_sync_lines(records)
+                    debug_log(f"[sb monitor] sync {len(log_texts)} lines from {os.path.basename(tasklog_file)}")
+                    self.send({
+                        "type": "LOG_SYNC",
+                        "logs": log_texts
+                    })
             except Exception as e:
-                print(f"[sb monitor] tasklog sync error: {e}")
+                debug_log(f"[sb monitor] tasklog sync error: {e}")
 
         def monitor_loop():
-            print("[sb monitor] loop started")
+            debug_log("[sb monitor] loop started")
             while self._running and self.ws:
                 try:
                     time.sleep(5)
@@ -348,15 +472,15 @@ class WebSocketThread(QThread):
                                 new_text = f.read()
                             self._sb_log_pos = size
                             new_lower = new_text.lower()
-                            started = any(kw in new_lower for kw in ['task continue', 'new task', 'robot task test started'])
-                            ended = any(kw in new_lower for kw in ['task end', 'robot task test closed', 'xbot engine exited'])
+                            started = any(keyword in new_lower for keyword in TASK_START_KEYWORDS)
+                            ended = any(keyword in new_lower for keyword in TASK_END_KEYWORDS)
 
                             if started and not self._reported_running:
-                                print(f"[sb monitor] task started detected")
+                                debug_log("[sb monitor] task started detected")
                                 self._reported_running = True
                                 self._reported_idle = False
-                                # 新任务开始，重置 tasklog 读取位置
-                                self._tl_read_positions = {}
+                                # 新任务开始时，以当前文件大小为基线，只读取后续新增日志
+                                self._tl_read_positions = snapshot_tasklog_positions()
                                 self.send({
                                     "type": "ENGINE_STATUS",
                                     "clientId": self.client_id,
@@ -364,7 +488,7 @@ class WebSocketThread(QThread):
                                 })
 
                             if ended and self._reported_running:
-                                print(f"[sb monitor] task ended detected")
+                                debug_log("[sb monitor] task ended detected")
                                 self._reported_running = False
                                 self._reported_idle = True
                                 self.send({
@@ -378,11 +502,11 @@ class WebSocketThread(QThread):
                         sync_tasklogs()
 
                 except Exception as e:
-                    print(f"[sb monitor] error: {e}")
+                    debug_log(f"[sb monitor] error: {e}")
 
         self._reported_running = False
         self._reported_idle = True
-        print("[sb monitor] starting shadowbot log monitor")
+        debug_log("[sb monitor] starting shadowbot log monitor")
         self._sb_timer = threading.Thread(target=monitor_loop, daemon=True)
         self._sb_timer.start()
 
@@ -400,12 +524,16 @@ class WebSocketThread(QThread):
             except Exception as e:
                 if not self._running:
                     break
-                self._retry_count += 1
-                self.retrying.emit(self._retry_count)
-                time.sleep(3)
+                self.error.emit(str(e))
+            if not self._running or not self._should_reconnect:
+                break
+            self._retry_count += 1
+            self.retrying.emit(self._retry_count)
+            time.sleep(3)
 
     def _on_open(self, ws):
         self._retry_count = 0
+        self._should_reconnect = True
         # 注册为终端（rebuild 协议：所有字段在顶层）
         register_msg = {
             "type": "REGISTER",
@@ -430,23 +558,25 @@ class WebSocketThread(QThread):
         if self.ws:
             try:
                 self.ws.send(json.dumps(data))
-            except:
-                pass
+            except Exception as e:
+                debug_log(f"[ws] send failed: {e}", logging.WARNING)
 
     def _on_error(self, ws, error):
         err_str = str(error)
         self.error.emit(err_str)
-        # 检测服务器关闭码 (4000/4001/4009)，防止无限重连
-        for code_hex in ('\\x0f\\xa0', '\\x0f\\xa1', '\\x0f\\xa9'):
-            if code_hex in err_str:
-                self._running = False
-                return
-
-    def _on_close(self, ws, *args):
+    
+    def _on_close(self, ws, close_status_code, close_msg):
+        self._heartbeat_generation += 1
+        self.ws = None
+        if close_status_code in {4000, 4001, 4009}:
+            self._should_reconnect = False
+            self._running = False
         self.disconnected.emit()
 
     def stop(self):
         self._running = False
+        self._should_reconnect = False
+        self._heartbeat_generation += 1
         if self.ws:
             self.ws.close()
 
@@ -456,6 +586,8 @@ class WebSocketThread(QThread):
 # ──────────────────────────────────────────────────────
 TASKLOG_HEADER_SIZE = 13
 TASKLOG_RECORD_TYPE = 0x02
+TASK_START_KEYWORDS = ("task continue", "new task", "robot task test started")
+TASK_END_KEYWORDS = ("task end", "robot task test closed", "xbot engine exited")
 
 
 def parse_tasklog_data(data: bytes) -> list:
@@ -510,7 +642,68 @@ def find_tasklog_files():
                     for f in os.listdir(log_dir):
                         if f.endswith('.tasklog'):
                             files.append(os.path.join(log_dir, f))
-    return files
+    return sorted(set(files))
+
+
+def read_new_tasklog_records(read_positions: dict[str, int]) -> list[tuple[str, list[dict]]]:
+    updates = []
+    for tasklog_file in find_tasklog_files():
+        try:
+            size = os.path.getsize(tasklog_file)
+            last_pos = read_positions.get(tasklog_file, 0)
+            if size <= last_pos:
+                continue
+            with open(tasklog_file, 'rb') as f:
+                f.seek(last_pos)
+                records = parse_tasklog_data(f.read())
+            read_positions[tasklog_file] = size
+            if records:
+                updates.append((tasklog_file, records))
+        except Exception as e:
+            debug_log(f"[shadowbot] tasklog read failed: {tasklog_file}: {e}", logging.DEBUG)
+    return updates
+
+
+def snapshot_tasklog_positions() -> dict[str, int]:
+    positions = {}
+    for tasklog_file in find_tasklog_files():
+        try:
+            positions[tasklog_file] = os.path.getsize(tasklog_file)
+        except Exception as e:
+            debug_log(f"[shadowbot] tasklog stat failed: {tasklog_file}: {e}", logging.DEBUG)
+    return positions
+
+
+def format_tasklog_sync_lines(records: list[dict]) -> list[str]:
+    from datetime import datetime
+
+    now_str = datetime.now().strftime("%H:%M:%S")
+    return [f"[{now_str}] {record['text']}" for record in records]
+
+
+def build_shadowbot_result(success: bool, pid: int, robot_name: str, log_size_str: str, last_log: str, message: str | None = None) -> str:
+    return json.dumps({
+        "success": success,
+        "message": message or f"ShadowBot task completed (pid={pid})",
+        "robotName": robot_name,
+        "logSize": log_size_str,
+        "lastLog": last_log,
+    })
+
+
+def format_log_size(size: int) -> str:
+    return f"{size} B" if size < 1024 else f"{size / 1024:.1f} KB"
+
+
+def build_shadowbot_pending_result(pid: int) -> str:
+    return build_shadowbot_result(
+        success=False,
+        pid=pid,
+        robot_name="-",
+        log_size_str="-",
+        last_log="-",
+        message=f"ShadowBot launched (pid={pid})",
+    )
 
 
 # ──────────────────────────────────────────────────────
@@ -541,20 +734,14 @@ def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', 
     from datetime import datetime
     
     if not robot_uuid:
-        return json.dumps({
-            "success": False,
-            "message": f"ShadowBot launched (pid={pid})",
-            "robotName": "-",
-            "logSize": "-",
-            "lastLog": "-"
-        })
+        return build_shadowbot_pending_result(pid)
     
     # 日志目录
     log_dir = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ShadowBot", "log")
     today = datetime.now().strftime("%Y%m%d")
     log_file = os.path.join(log_dir, f"{today}.log")
     
-    print(f"[DEBUG] Waiting for task completion, log_file={log_file}")
+    debug_log(f"[DEBUG] Waiting for task completion, log_file={log_file}")
     
     # 找到当前日志大小
     last_size = 0
@@ -569,7 +756,6 @@ def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', 
     task_started = False
     robot_name = "-"
     last_log = "-"
-    current_size = last_size
 
     # 追踪 .tasklog 文件的读取位置
     tasklog_read_positions = {}  # filepath -> last_size
@@ -579,8 +765,8 @@ def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', 
     for tlf in initial_files:
         try:
             tasklog_read_positions[tlf] = os.path.getsize(tlf)
-        except Exception:
-            pass
+        except Exception as e:
+            debug_log(f"[shadowbot] initial tasklog stat failed: {tlf}: {e}", logging.DEBUG)
 
     for _ in range(int(max_wait / check_interval)):
         time.sleep(check_interval)
@@ -588,25 +774,14 @@ def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', 
         # 扫描 .tasklog 文件并同步日志
         if ws_thread and client_id:
             try:
-                tasklog_files = find_tasklog_files()
-                for tlf in tasklog_files:
-                    tlf_size = os.path.getsize(tlf)
-                    last_pos = tasklog_read_positions.get(tlf, 0)
-                    if tlf_size > last_pos:
-                        with open(tlf, 'rb') as f:
-                            f.seek(last_pos)
-                            new_data = f.read()
-                            records = parse_tasklog_data(new_data)
-                            if records:
-                                now_str = datetime.now().strftime("%H:%M:%S")
-                                log_texts = [f"[{now_str}] {r['text']}" for r in records]
-                                ws_thread.send({
-                                    "type": "LOG_SYNC",
-                                    "logs": log_texts
-                                })
-                        tasklog_read_positions[tlf] = tlf_size
-            except Exception:
-                pass
+                for _, records in read_new_tasklog_records(tasklog_read_positions):
+                    log_texts = format_tasklog_sync_lines(records)
+                    ws_thread.send({
+                        "type": "LOG_SYNC",
+                        "logs": log_texts
+                    })
+            except Exception as e:
+                debug_log(f"[shadowbot] tasklog sync failed: {e}", logging.DEBUG)
 
         if not os.path.exists(log_file):
             continue
@@ -622,96 +797,195 @@ def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', 
                     
                     # 检测任务开始（包含 robot_uuid）
                     if robot_uuid in line:
-                        if "task continue" in line.lower() or "new task" in line.lower() or "robot task test started" in line.lower():
+                        lower_line = line.lower()
+                        if any(keyword in lower_line for keyword in TASK_START_KEYWORDS):
                             task_started = True
-                            print(f"[DEBUG] Task started: {line.strip()}")
+                            debug_log(f"[DEBUG] Task started: {line.strip()}")
                             # 提取机器人名称
-                            import re
                             match = re.search(r'taskName:([^,，]+)', line)
                             if match:
                                 robot_name = match.group(1).strip()
                     
                     # 任务结束后续日志（不再要求 robot_uuid，因为 ShadowBot 日志中任务结束后不再打印 appId）
                     if task_started:
+                        lower_line = line.lower()
                         # 检测任务结束
-                        if "task end" in line.lower():
-                            print(f"[DEBUG] Task ended: {line.strip()}")
+                        if TASK_END_KEYWORDS[0] in lower_line:
+                            debug_log(f"[DEBUG] Task ended: {line.strip()}")
                             # 获取最终日志大小
                             f.seek(0, 2)  # 移动到文件末尾
                             final_size = f.tell()
-                            log_size_str = f"{final_size} B" if final_size < 1024 else f"{final_size / 1024:.1f} KB"
-                            return json.dumps({
-                                "success": True,
-                                "message": f"ShadowBot task completed (pid={pid})",
-                                "robotName": robot_name,
-                                "logSize": log_size_str,
-                                "lastLog": last_log
-                            })
+                            return build_shadowbot_result(
+                                True, pid, robot_name, format_log_size(final_size), last_log
+                            )
                         # 检测任务退出
-                        if "robot task test closed" in line.lower():
-                            print(f"[DEBUG] Task closed: {line.strip()}")
+                        if TASK_END_KEYWORDS[1] in lower_line:
+                            debug_log(f"[DEBUG] Task closed: {line.strip()}")
                             f.seek(0, 2)
                             final_size = f.tell()
-                            log_size_str = f"{final_size} B" if final_size < 1024 else f"{final_size / 1024:.1f} KB"
-                            return json.dumps({
-                                "success": True,
-                                "message": f"ShadowBot task completed (pid={pid})",
-                                "robotName": robot_name,
-                                "logSize": log_size_str,
-                                "lastLog": last_log
-                            })
+                            return build_shadowbot_result(
+                                True, pid, robot_name, format_log_size(final_size), last_log
+                            )
                         # 检测引擎退出
-                        if "xbot engine exited" in line.lower():
-                            print(f"[DEBUG] Engine exited: {line.strip()}")
+                        if TASK_END_KEYWORDS[2] in lower_line:
+                            debug_log(f"[DEBUG] Engine exited: {line.strip()}")
                             f.seek(0, 2)
                             final_size = f.tell()
-                            log_size_str = f"{final_size} B" if final_size < 1024 else f"{final_size / 1024:.1f} KB"
-                            return json.dumps({
-                                "success": True,
-                                "message": f"ShadowBot task completed (pid={pid})",
-                                "robotName": robot_name,
-                                "logSize": log_size_str,
-                                "lastLog": last_log
-                            })
+                            return build_shadowbot_result(
+                                True, pid, robot_name, format_log_size(final_size), last_log
+                            )
                 
                 # 更新文件位置
                 last_size = f.tell()
                 
         except Exception as e:
-            print(f"[DEBUG] Error reading log: {e}")
+            debug_log(f"[shadowbot] log read failed: {e}", logging.DEBUG)
             continue
     
-    return json.dumps({
-        "success": False,
-        "message": f"ShadowBot launched (pid={pid}) - timeout waiting for completion",
-        "robotName": robot_name if task_started else "-",
-        "logSize": "-",
-        "lastLog": last_log if task_started else "-"
-    })
+    return build_shadowbot_result(
+        success=False,
+        pid=pid,
+        robot_name=robot_name if task_started else "-",
+        log_size_str="-",
+        last_log=last_log if task_started else "-",
+        message=f"ShadowBot launched (pid={pid}) - timeout waiting for completion",
+    )
 
 
 # ──────────────────────────────────────────────────────
 #  配置持久化
 # ──────────────────────────────────────────────────────
-CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.config_rebuild.json')
+CONFIG_FILE = os.path.join(BASE_DIR, '.config_rebuild.json')
+
+
+def _protect_token(token: str) -> str:
+    """使用 Windows DPAPI 加密 token；失败时返回明文兼容值。"""
+    if not token:
+        return ""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class DATA_BLOB(ctypes.Structure):
+            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_byte))]
+
+        raw = token.encode("utf-8")
+        in_blob = DATA_BLOB(len(raw), ctypes.cast(ctypes.create_string_buffer(raw), ctypes.POINTER(ctypes.c_byte)))
+        out_blob = DATA_BLOB()
+        crypt32 = ctypes.windll.crypt32
+        kernel32 = ctypes.windll.kernel32
+        if not crypt32.CryptProtectData(
+            ctypes.byref(in_blob),
+            "xbot_client_token",
+            None,
+            None,
+            None,
+            0,
+            ctypes.byref(out_blob),
+        ):
+            raise ctypes.WinError()
+        try:
+            encrypted = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+            return "dpapi:" + base64.b64encode(encrypted).decode("ascii")
+        finally:
+            if out_blob.pbData:
+                kernel32.LocalFree(out_blob.pbData)
+    except Exception as e:
+        debug_log(f"[config] token protect failed, fallback to plain text: {e}")
+        return token
+
+
+def _unprotect_token(value: str) -> str:
+    """解密 Windows DPAPI token；兼容旧明文。"""
+    if not value:
+        return ""
+    if not value.startswith("dpapi:"):
+        return value
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class DATA_BLOB(ctypes.Structure):
+            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_byte))]
+
+        encrypted = base64.b64decode(value[6:])
+        in_blob = DATA_BLOB(len(encrypted), ctypes.cast(ctypes.create_string_buffer(encrypted), ctypes.POINTER(ctypes.c_byte)))
+        out_blob = DATA_BLOB()
+        crypt32 = ctypes.windll.crypt32
+        kernel32 = ctypes.windll.kernel32
+        if not crypt32.CryptUnprotectData(
+            ctypes.byref(in_blob),
+            None,
+            None,
+            None,
+            None,
+            0,
+            ctypes.byref(out_blob),
+        ):
+            raise ctypes.WinError()
+        try:
+            decrypted = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+            return decrypted.decode("utf-8")
+        finally:
+            if out_blob.pbData:
+                kernel32.LocalFree(out_blob.pbData)
+    except Exception as e:
+        debug_log(f"[config] token unprotect failed, using empty token: {e}")
+        return ""
+
+
+def _write_config_file(config: dict):
+    with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
+        json.dump(config, f, ensure_ascii=False, indent=2)
+
+
+def sanitize_ws_url(url: str) -> str:
+    from urllib.parse import urlparse
+
+    normalized = url.strip()
+    parsed = urlparse(normalized)
+    host = (parsed.hostname or '').lower()
+    is_local = host in ('127.0.0.1', 'localhost', '::1')
+
+    if normalized.startswith('https://'):
+        return normalized.replace('https://', 'wss://', 1)
+    if normalized.startswith('http://'):
+        return normalized.replace('http://', 'ws://', 1)
+    if normalized.startswith('ws://') and not is_local:
+        if not parsed.port or parsed.port == 80:
+            return normalized.replace('ws://', 'wss://', 1)
+    return normalized
+
 
 def load_config():
     """加载保存的配置"""
     try:
         if os.path.exists(CONFIG_FILE):
             with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
-                return json.load(f)
-    except Exception:
-        pass
+                config = json.load(f)
+                raw_token = config.get("token", "")
+                config["token"] = _unprotect_token(raw_token)
+                if raw_token and not raw_token.startswith("dpapi:"):
+                    try:
+                        migrated = dict(config)
+                        migrated["token"] = _protect_token(config["token"])
+                        _write_config_file(migrated)
+                        debug_log("[config] migrated plain-text token to DPAPI storage")
+                    except Exception as e:
+                        debug_log(f"[config] token migration failed: {e}")
+                return config
+    except Exception as e:
+        debug_log(f"[config] load failed: {e}")
     return {}
 
 def save_config(config):
     """保存配置"""
     try:
-        with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
-            json.dump(config, f, ensure_ascii=False, indent=2)
-    except Exception:
-        pass
+        to_save = dict(config)
+        to_save["token"] = _protect_token(to_save.get("token", ""))
+        _write_config_file(to_save)
+    except Exception as e:
+        debug_log(f"[config] save failed: {e}")
 
 def load_client_id():
     """从 Windows MachineGuid 获取机器唯一标识"""
@@ -721,8 +995,8 @@ def load_client_id():
                             r"SOFTWARE\Microsoft\Cryptography") as key:
             machine_guid, _ = winreg.QueryValueEx(key, "MachineGuid")
             return machine_guid
-    except Exception:
-        pass
+    except Exception as e:
+        debug_log(f"[client-id] MachineGuid lookup failed: {e}", logging.DEBUG)
     # fallback: 计算机名 + 硬盘序列号
     try:
         hostname = os.environ.get("COMPUTERNAME", os.environ.get("HOSTNAME", ""))
@@ -735,8 +1009,8 @@ def load_client_id():
             import hashlib
             raw = f"{hostname}:{serial}"
             return hashlib.sha256(raw.encode()).hexdigest()[:12]
-    except Exception:
-        pass
+    except Exception as e:
+        debug_log(f"[client-id] disk serial fallback failed: {e}", logging.DEBUG)
     # 最后兜底：仅用主机名（至少同机器稳定）
     hostname = os.environ.get("COMPUTERNAME", os.environ.get("HOSTNAME", "unknown"))
     return f"fallback-{hostname}"
@@ -754,6 +1028,7 @@ class MainWindow(QMainWindow):
 
         self.ws_thread    = None
         self.is_connected = False
+        self._active_execution_id: str = ""
 
         # 加载保存的配置
         self._saved_config = load_config()
@@ -935,7 +1210,12 @@ class MainWindow(QMainWindow):
         self._url_input = self._field(
             "WebSocket URL", saved_url
         )
-        self._tok_input = self._field("Token", saved_token, placeholder="认证令牌（可选）")
+        self._tok_input = self._field(
+            "Token",
+            saved_token,
+            placeholder="认证令牌（可选）",
+            password=True,
+        )
         self._name_input = self._field("客户端名称", saved_name, placeholder="输入名称便于服务端区分（留空使用计算机名）")
 
         fv.addWidget(self._url_input[0])
@@ -1018,7 +1298,7 @@ class MainWindow(QMainWindow):
         v.addStretch()
         return w
 
-    def _field(self, label: str, default: str = "", placeholder: str = ""):
+    def _field(self, label: str, default: str = "", placeholder: str = "", password: bool = False):
         container = QWidget()
         h = QHBoxLayout(container)
         h.setContentsMargins(0, 0, 0, 0)
@@ -1030,6 +1310,8 @@ class MainWindow(QMainWindow):
         h.addWidget(lbl)
 
         edit = QLineEdit(default)
+        if password:
+            edit.setEchoMode(QLineEdit.Password)
         edit.setPlaceholderText(placeholder)
         edit.setFixedHeight(28)
         edit.setStyleSheet(f"""
@@ -1050,6 +1332,21 @@ class MainWindow(QMainWindow):
             }}
         """)
         h.addWidget(edit)
+
+        if password:
+            toggle_btn = QPushButton("显示")
+            toggle_btn.setCheckable(True)
+            toggle_btn.setFixedSize(52, 28)
+            toggle_btn.setCursor(Qt.PointingHandCursor)
+            toggle_btn.setStyleSheet(self._ghost_btn_style())
+
+            def toggle_password_visibility(checked: bool):
+                edit.setEchoMode(QLineEdit.Normal if checked else QLineEdit.Password)
+                toggle_btn.setText("隐藏" if checked else "显示")
+
+            toggle_btn.toggled.connect(toggle_password_visibility)
+            h.addWidget(toggle_btn)
+
         return container, edit
 
     def _hline(self):
@@ -1096,27 +1393,11 @@ class MainWindow(QMainWindow):
             self._do_connect()
 
     def _do_connect(self):
-        url   = self._url_input[1].text().strip()
+        url = sanitize_ws_url(self._url_input[1].text())
         token = self._tok_input[1].text().strip()
         client_name = self._name_input[1].text().strip()
         if not url:
             return
-
-        # 自动纠正 scheme
-        from urllib.parse import urlparse
-        parsed = urlparse(url)
-        host = (parsed.hostname or '').lower()
-        is_local = host in ('127.0.0.1', 'localhost', '::1')
-
-        if url.startswith('https://'):
-            url = url.replace('https://', 'wss://', 1)
-        elif url.startswith('http://'):
-            url = url.replace('http://', 'ws://', 1)
-        elif url.startswith('ws://') and not is_local:
-            # 非本地 ws:// 走 nginx 会被 301 到 https，直接升级为 wss://
-            p = urlparse(url)
-            if not p.port or p.port == 80:
-                url = url.replace('ws://', 'wss://', 1)
 
         # 保存配置（合并已有配置，不覆盖 clientId）
         config = load_config()
@@ -1156,8 +1437,7 @@ class MainWindow(QMainWindow):
 
     def _on_retrying(self, count: int):
         self._conn_btn.setText(f"重连({count})")
-        self._sta_val.setText("重连中")
-        self._sta_val.setStyleSheet(f"color:{C_TEXT_S}; font-size:12px; font-weight:600;")
+        self._set_status_label("重连中", C_TEXT_S)
 
     def _on_disconnected(self):
         self._set_connected(False)
@@ -1168,124 +1448,125 @@ class MainWindow(QMainWindow):
         self._conn_btn.setText("连接")
         self._log_msg(f"error: {err}")
 
+    def _handle_error_message(self, data: dict):
+        msg = data.get("message", "未知错误")
+        self._log_msg(f"[ERROR] {msg}")
+        if "令牌" in msg:
+            self._do_disconnect()
+
+    def _handle_stop_client(self, data: dict):
+        msg = data.get("message", "")
+        self._log_msg(f"[STOP_CLIENT] sending Ctrl+Alt+Q {msg}".strip())
+        self._send_ctrl_alt_q()
+        if "令牌" in msg and self.ws_thread:
+            self.ws_thread.stop()
+
+    def _handle_request_token(self, data: dict):
+        request_id = data.get("requestId", "")
+        token = extract_shadowbot_token()
+        self._log_msg(f"[REQUEST_TOKEN] requestId={request_id}, token={'found' if token else 'not found'}")
+        if self.ws_thread:
+            self._send_ws_message({
+                "type": "TOKEN_RESPONSE",
+                "clientId": self.ws_thread.client_id,
+                "requestId": request_id,
+                "payload": {"token": token or ""}
+            })
+
+    def _start_shadowbot_wait(self, robot_uuid: str | None, pid: int, command_id: str, output: str):
+        self._log_msg(f"{output}, waiting for task completion...")
+        self.ws_thread._suppress_monitor_sync = True
+        wait_thread = ShadowBotWaitThread(
+            robot_uuid, pid, command_id,
+            self.ws_thread, self.ws_thread.client_id
+        )
+        wait_thread.finished_result.connect(self._on_shadowbot_finished)
+        wait_thread.start()
+        self._shadowbot_wait_threads = getattr(self, '_shadowbot_wait_threads', [])
+        self._shadowbot_wait_threads.append(wait_thread)
+
+    def _handle_cmd_start(self, data: dict):
+        payload = data.get("data", {})
+        app_id = payload.get("appId", "")
+        params = payload.get("params", {})
+        command_id = payload.get("commandId", "")
+        self._active_execution_id = str(payload.get("executionId", "") or "")
+        self._log_msg(f"[CMD_START] appId={app_id} params={params} commandId={command_id}")
+        if not app_id:
+            return
+
+        args = [f"robot-uuid={app_id}"]
+        for k, v in params.items():
+            args.append(f"{k}={v}")
+        args_str = "&".join(args)
+        cmd = f"shadowbot:Run?{args_str}"
+        result = run_command(cmd)
+        output = result.get("output", "")
+        pid = result.get("pid")
+        shadowbot_args = result.get("shadowbot_args", "")
+        robot_uuid = extract_robot_uuid(shadowbot_args)
+
+        if result.get("kind") == "shadowbot" and result.get("success") and isinstance(pid, int):
+            self._start_shadowbot_wait(robot_uuid, pid, command_id, output)
+            return
+
+        self._log_msg(
+            f"[result] {output[:200]}..." if len(output) > 200 else f"[result] {output}"
+        )
+        self._send_cmd_result(
+            command_id=command_id,
+            success=bool(result.get("success", False)),
+            output=output,
+        )
+
+    def _handle_command_message(self, body: str):
+        self._log_msg(f"[command] {body}")
+        result = run_command(body)
+        output = result.get("output", "")
+        self._log_msg(f"[result] {output[:200]}..." if len(output) > 200 else f"[result] {output}")
+        self._send_ws_message({
+            "type": "result",
+            "content": output,
+            "success": bool(result.get("success", False)),
+        })
+
     def _on_message(self, raw: str):
         try:
             d    = json.loads(raw)
             kind = d.get("type", "")
 
-            # 处理服务器推送的错误
             if kind == "ERROR":
-                msg = d.get("message", "未知错误")
-                self._log_msg(f"[ERROR] {msg}")
-                if "令牌" in msg:
-                    self._do_disconnect()
+                self._handle_error_message(d)
                 return
 
-            # 处理 STOP_CLIENT（服务端请求停止任务，模拟 Ctrl+Alt+Q）
             if kind == "STOP_CLIENT":
-                self._log_msg("[STOP_CLIENT] sending Ctrl+Alt+Q")
-                self._send_ctrl_alt_q()
+                self._handle_stop_client(d)
                 return
 
-            # 处理 REQUEST_TOKEN（服务端请求提取本地 ShadowBot token）
             if kind == "REQUEST_TOKEN":
-                request_id = d.get("requestId", "")
-                token = extract_shadowbot_token()
-                self._log_msg(f"[REQUEST_TOKEN] requestId={request_id}, token={'found' if token else 'not found'}")
-                if self.ws_thread:
-                    self.ws_thread.send({
-                        "type": "TOKEN_RESPONSE",
-                        "clientId": self.ws_thread.client_id,
-                        "requestId": request_id,
-                        "payload": {"token": token or ""}
-                    })
+                self._handle_request_token(d)
                 return
 
-            # 处理 CMD_START（来自前端调度台，rebuild 协议）
             if kind == "CMD_START":
-                data = d.get("data", {})
-                app_id = data.get("appId", "")
-                params = data.get("params", {})
-                command_id = data.get("commandId", "")
-                self._log_msg(f"[CMD_START] appId={app_id} params={params} commandId={command_id}")
-                if app_id:
-                    # 构造完整参数
-                    args = [f"robot-uuid={app_id}"]
-                    for k, v in params.items():
-                        args.append(f"{k}={v}")
-                    args_str = "&".join(args)
-                    cmd = f"shadowbot:Run?{args_str}"
-                    ret = run_command(cmd)
-
-                    # 判断是否为 ShadowBot 命令（返回元组）
-                    if isinstance(ret, tuple):
-                        pid_or_error, shadowbot_args = ret
-                        robot_uuid = extract_robot_uuid(shadowbot_args)
-
-                        if isinstance(pid_or_error, int):
-                            # 启动成功，启动后台等待线程
-                            self._log_msg(f"ShadowBot launched (pid={pid_or_error}), waiting for task completion...")
-                            self.ws_thread._suppress_monitor_sync = True
-                            wait_thread = ShadowBotWaitThread(
-                                robot_uuid, pid_or_error, command_id,
-                                self.ws_thread, self.ws_thread.client_id
-                            )
-                            wait_thread.finished_result.connect(self._on_shadowbot_finished)
-                            wait_thread.start()
-                            self._shadowbot_wait_threads = getattr(self, '_shadowbot_wait_threads', [])
-                            self._shadowbot_wait_threads.append(wait_thread)
-                            return
-                        else:
-                            # 启动失败
-                            self._log_msg(f"[result] {pid_or_error}")
-                            if self.ws_thread:
-                                self.ws_thread.send({
-                                    "type": "CMD_RESULT",
-                                    "data": {
-                                        "id": command_id,
-                                        "success": False,
-                                        "output": pid_or_error
-                                    }
-                                })
-                            return
-                    else:
-                        # 普通命令（不是 ShadowBot）
-                        self._log_msg(f"[result] {ret[:200]}..." if len(ret) > 200 else f"[result] {ret}")
-                        if self.ws_thread:
-                            self.ws_thread.send({
-                                "type": "CMD_RESULT",
-                                "data": {
-                                    "id": command_id,
-                                    "success": True,
-                                    "output": ret
-                                }
-                            })
+                self._handle_cmd_start(d)
                 return
 
-            # 注册成功响应
             if kind == "REGISTERED":
-                self._log_msg(f"[REGISTERED] {d.get('message', '')}")
+                message = d.get("message", "") or "验证成功"
+                self._log_msg(f"[AUTH] {message}")
                 return
 
-            # 心跳响应
             if kind == "HEARTBEAT_ACK":
                 return
 
             body = d.get("content", raw)
 
             if kind == "command":
-                self._log_msg(f"[command] {body}")
-                ret = run_command(body)
-                if isinstance(ret, tuple):
-                    result = ret[0] if isinstance(ret[0], str) else f"ShadowBot launched (pid={ret[0]})"
-                else:
-                    result = ret
-                self._log_msg(f"[result] {result[:200]}..." if len(result) > 200 else f"[result] {result}")
-                if self.ws_thread:
-                    self.ws_thread.send({"type": "result", "content": result})
+                self._handle_command_message(body)
             else:
                 self._log_msg(f"[{kind}] {body}" if kind else body)
-        except Exception:
+        except Exception as e:
+            debug_log(f"[ui] message handling failed: {e}", logging.WARNING)
             self._log_msg(raw)
 
     def _on_shadowbot_finished(self, command_id, result):
@@ -1295,15 +1576,40 @@ class MainWindow(QMainWindow):
         self._shadowbot_wait_threads = [t for t in threads if t.isRunning()]
         if not self._shadowbot_wait_threads and self.ws_thread:
             self.ws_thread._suppress_monitor_sync = False
+        self._send_cmd_result(
+            command_id=command_id,
+            success=True,
+            output=result,
+        )
+
+    def _send_ws_message(self, payload: dict):
         if self.ws_thread:
-            self.ws_thread.send({
-                "type": "CMD_RESULT",
-                "data": {
-                    "id": command_id,
-                    "success": True,
-                    "output": result
-                }
-            })
+            self.ws_thread.send(payload)
+
+    def _send_cmd_result(self, command_id: str, success: bool, output: str):
+        self._send_ws_message({
+            "type": "CMD_RESULT",
+            "data": {
+                "id": command_id,
+                "executionId": self._active_execution_id,
+                "success": success,
+                "output": output,
+            }
+        })
+        self._active_execution_id = ""
+
+    def _set_status_label(self, text: str, color: str):
+        self._sta_val.setText(text)
+        self._sta_val.setStyleSheet(f"color:{color}; font-size:12px; font-weight:600;")
+
+    def _set_sidebar_status(self, text: str, color: str):
+        self._sb_status.setText(text)
+        self._sb_status.setStyleSheet(f"color:{color}; font-size:11px; padding:10px 16px;")
+
+    def _set_connection_inputs_enabled(self, enabled: bool):
+        self._url_input[1].setEnabled(enabled)
+        self._tok_input[1].setEnabled(enabled)
+        self._name_input[1].setEnabled(enabled)
 
     def _set_connected(self, state: bool):
         self.is_connected = state
@@ -1311,26 +1617,18 @@ class MainWindow(QMainWindow):
             self._conn_btn.setText("断开")
             self._conn_btn.setStyleSheet(self._danger_btn_style())
             self._conn_btn.setEnabled(True)
-            self._url_input[1].setEnabled(False)
-            self._tok_input[1].setEnabled(False)
-            self._name_input[1].setEnabled(False)  # 连接时禁用名称输入
-            self._sta_val.setText("已连接")
-            self._sta_val.setStyleSheet(f"color:{C_GREEN}; font-size:12px; font-weight:600;")
-            self._sb_status.setText("● 已连接")
-            self._sb_status.setStyleSheet(f"color:{C_GREEN}; font-size:11px; padding:10px 16px;")
+            self._set_connection_inputs_enabled(False)
+            self._set_status_label("已连接", C_GREEN)
+            self._set_sidebar_status("● 已连接", C_GREEN)
         else:
             self._conn_btn.setText("连接")
             self._conn_btn.setStyleSheet(self._primary_btn_style())
             self._conn_btn.setEnabled(True)
-            self._url_input[1].setEnabled(True)
-            self._tok_input[1].setEnabled(True)
-            self._name_input[1].setEnabled(True)
+            self._set_connection_inputs_enabled(True)
             self._srv_val.setText("—")
             self._cid_val.setText("—")
-            self._sta_val.setText("未连接")
-            self._sta_val.setStyleSheet(f"color:{C_RED}; font-size:12px; font-weight:600;")
-            self._sb_status.setText("● 未连接")
-            self._sb_status.setStyleSheet(f"color:{C_RED}; font-size:11px; padding:10px 16px;")
+            self._set_status_label("未连接", C_RED)
+            self._set_sidebar_status("● 未连接", C_RED)
 
     def _find_shadowbot(self):
         self._log_msg("> searching ShadowBot in registry...")
@@ -1343,35 +1641,37 @@ class MainWindow(QMainWindow):
     def _send_ctrl_alt_q(self):
         """模拟按下 Ctrl+Alt+Q 热键"""
         try:
-            import ctypes
-            from ctypes import wintypes
-
-            # 虚拟键码
-            VK_CONTROL = 0x11
-            VK_MENU = 0x12  # Alt
-            VK_Q = 0x51
-            KEYEVENTF_KEYUP = 0x0002
-
-            user32 = ctypes.windll.user32
-            # 按下 Ctrl+Alt+Q
-            user32.keybd_event(VK_CONTROL, 0, 0, 0)
-            user32.keybd_event(VK_MENU, 0, 0, 0)
-            user32.keybd_event(VK_Q, 0, 0, 0)
-            # 释放 Ctrl+Alt+Q
-            user32.keybd_event(VK_Q, 0, KEYEVENTF_KEYUP, 0)
-            user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0)
-            user32.keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
+            send_ctrl_alt_q()
             self._log_msg("[STOP_CLIENT] Ctrl+Alt+Q sent")
         except Exception as e:
             self._log_msg(f"[STOP_CLIENT] failed to send Ctrl+Alt+Q: {e}")
 
     def _log_msg(self, msg: str):
         self._log.append(msg)
+        document = self._log.document()
+        while document.blockCount() > MAX_UI_LOG_LINES:
+            cursor = self._log.textCursor()
+            cursor.movePosition(cursor.MoveOperation.Start)
+            cursor.select(cursor.SelectionType.BlockUnderCursor)
+            cursor.removeSelectedText()
+            cursor.deleteChar()
         sb = self._log.verticalScrollBar()
         sb.setValue(sb.maximum())
 
     def _clear_log(self):
         self._log.clear()
+
+    def closeEvent(self, event):
+        try:
+            if self.ws_thread:
+                self.ws_thread.stop()
+                self.ws_thread.wait(3000)
+            for thread in getattr(self, '_shadowbot_wait_threads', []):
+                if thread.isRunning():
+                    thread.wait(1000)
+        except Exception as e:
+            debug_log(f"[ui] close cleanup failed: {e}", logging.WARNING)
+        super().closeEvent(event)
 
 
 # ──────────────────────────────────────────────────────

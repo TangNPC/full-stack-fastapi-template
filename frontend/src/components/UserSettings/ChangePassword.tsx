@@ -21,18 +21,18 @@ const formSchema = z
   .object({
     old_password: z
       .string()
-      .min(1, { message: "Password is required" })
-      .min(8, { message: "Password must be at least 8 characters" }),
+      .min(1, { message: "请输入当前密码" })
+      .min(8, { message: "密码至少需要 8 位" }),
     new_password: z
       .string()
-      .min(1, { message: "Password is required" })
-      .min(8, { message: "Password must be at least 8 characters" }),
+      .min(1, { message: "请输入新密码" })
+      .min(8, { message: "密码至少需要 8 位" }),
     new_password2: z
       .string()
-      .min(1, { message: "Password confirmation is required" }),
+      .min(1, { message: "请再次输入新密码" }),
   })
   .refine((data) => data.new_password === data.new_password2, {
-    message: "The passwords don't match",
+    message: "两次输入的新密码不一致",
     path: ["new_password2"],
   })
 
@@ -55,7 +55,7 @@ const ChangePassword = () => {
     mutationFn: (data: ChangePasswordIn) =>
       AuthService.changePassword({ requestBody: data }),
     onSuccess: () => {
-      showSuccessToast("Password updated successfully")
+      showSuccessToast("密码已更新")
       form.reset()
     },
     onError: handleError.bind(showErrorToast),
@@ -66,8 +66,13 @@ const ChangePassword = () => {
   }
 
   return (
-    <div className="max-w-md">
-      <h3 className="text-lg font-semibold py-4">Change Password</h3>
+    <div className="max-w-xl">
+      <div className="mb-6">
+        <h3 className="text-lg font-semibold">密码安全</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          修改登录密码后，请使用新密码重新登录其它设备。
+        </p>
+      </div>
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
@@ -78,11 +83,11 @@ const ChangePassword = () => {
             name="old_password"
             render={({ field, fieldState }) => (
               <FormItem>
-                <FormLabel>Current Password</FormLabel>
+                <FormLabel>当前密码</FormLabel>
                 <FormControl>
                   <PasswordInput
                     data-testid="current-password-input"
-                    placeholder="••••••••"
+                    placeholder="输入当前密码"
                     aria-invalid={fieldState.invalid}
                     {...field}
                   />
@@ -96,11 +101,11 @@ const ChangePassword = () => {
             name="new_password"
             render={({ field, fieldState }) => (
               <FormItem>
-                <FormLabel>New Password</FormLabel>
+                <FormLabel>新密码</FormLabel>
                 <FormControl>
                   <PasswordInput
                     data-testid="new-password-input"
-                    placeholder="••••••••"
+                    placeholder="输入新密码"
                     aria-invalid={fieldState.invalid}
                     {...field}
                   />
@@ -114,11 +119,11 @@ const ChangePassword = () => {
             name="new_password2"
             render={({ field, fieldState }) => (
               <FormItem>
-                <FormLabel>Confirm Password</FormLabel>
+                <FormLabel>确认新密码</FormLabel>
                 <FormControl>
                   <PasswordInput
                     data-testid="confirm-password-input"
-                    placeholder="••••••••"
+                    placeholder="再次输入新密码"
                     aria-invalid={fieldState.invalid}
                     {...field}
                   />
@@ -132,7 +137,7 @@ const ChangePassword = () => {
             loading={mutation.isPending}
             className="self-start"
           >
-            Update Password
+            更新密码
           </LoadingButton>
         </form>
       </Form>

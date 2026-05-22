@@ -16,6 +16,7 @@ from app.executions.client_service import (
     finish_client_execution,
     append_execution_logs,
     list_client_executions,
+    get_latest_running_client_execution,
     get_client_execution_logs,
     delete_client_execution,
 )
@@ -32,6 +33,15 @@ def _get_result_payload(data: dict) -> dict:
     if isinstance(payload, dict):
         return payload
     return {}
+
+
+def _parse_execution_id(value: Any) -> int | None:
+    try:
+        if value in (None, ""):
+            return None
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
 # In-memory state
 class ConnectionManager:
@@ -180,7 +190,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 await websocket.send_text(json.dumps({
                     "type": "REGISTERED",
                     "clientId": cid,
-                    "message": "注册成功",
+                    "message": "验证成功",
                     "timestamp": int(time.time() * 1000),
                 }))
 
@@ -259,26 +269,35 @@ async def websocket_endpoint(websocket: WebSocket):
                 })
 
             elif msg_type in {"CMD_RESULT", "COMMAND_RESULT"} and role == "client":
-                exec_id = manager.active_executions.pop(client_id, None)
+                result_data = _get_result_payload(data)
+                exec_id = _parse_execution_id(result_data.get("executionId"))
+                if exec_id is None:
+                    exec_id = manager.active_executions.get(client_id)
                 manager.pending_apps.pop(client_id, None)
-                if exec_id:
-                    result_data = _get_result_payload(data)
-                    success = result_data.get("success", False)
-                    result_msg = str(result_data.get("output", ""))[:2000]
-                    try:
-                        async with AsyncSessionLocal() as session:
+                success = result_data.get("success", False)
+                result_msg = str(result_data.get("output", ""))[:2000]
+                try:
+                    async with AsyncSessionLocal() as session:
+                        if exec_id is None and client_id:
+                            latest_running = await get_latest_running_client_execution(session, client_id)
+                            if latest_running:
+                                exec_id = latest_running.id
+                        active_exec_id = manager.active_executions.get(client_id)
+                        if active_exec_id == exec_id:
+                            manager.active_executions.pop(client_id, None)
+                        if exec_id:
                             await finish_client_execution(
                                 session=session,
                                 execution_id=exec_id,
                                 status="success" if success else "failed",
                                 result_message=result_msg,
                             )
-                    except Exception:
-                        pass
+                except Exception:
+                    pass
                 await manager.broadcast_to_admins({
                     "type": "CMD_RESULT",
                     "clientId": client_id,
-                    "data": _get_result_payload(data),
+                    "data": result_data,
                 })
 
             elif msg_type == "LOG" and role == "client":
@@ -392,6 +411,27 @@ async def websocket_endpoint(websocket: WebSocket):
                 if client_id in manager.client_info:
                     manager.client_info[client_id]["engineStatus"] = engine_status
                     manager.client_info[client_id]["lastHeartbeat"] = time.time()
+                status_value = ""
+                if isinstance(engine_status, dict):
+                    status_value = str(engine_status.get("status", "")).lower()
+                if status_value == "idle" and client_id:
+                    exec_id = manager.active_executions.pop(client_id, None)
+                    manager.pending_apps.pop(client_id, None)
+                    try:
+                        async with AsyncSessionLocal() as session:
+                            if exec_id is None:
+                                latest_running = await get_latest_running_client_execution(session, client_id)
+                                if latest_running:
+                                    exec_id = latest_running.id
+                            if exec_id:
+                                await finish_client_execution(
+                                    session=session,
+                                    execution_id=exec_id,
+                                    status="failed",
+                                    result_message="Engine reported idle before CMD_RESULT was received.",
+                                )
+                    except Exception:
+                        pass
                 await manager.broadcast_to_admins({
                     "type": "ENGINE_STATUS",
                     "clientId": client_id,

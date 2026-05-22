@@ -1,11 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Pencil } from "lucide-react"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import { type UserWithRoleOut, type UserUpdateIn, UsersService } from "@/client"
+import { type RolePublic, type UserWithRoleOut, type UserUpdateIn, RolesService, UsersService } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -28,6 +28,13 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
 
@@ -39,6 +46,7 @@ const formSchema = z
     is_superuser: z.boolean().optional(),
     is_active: z.boolean().optional(),
     is_staff: z.boolean().optional(),
+    role_id: z.string().optional(),
   })
 
 type FormData = z.infer<typeof formSchema>
@@ -52,6 +60,11 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
   const [isOpen, setIsOpen] = useState(false)
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
+  const { data: roles = [] } = useQuery<RolePublic[]>({
+    queryKey: ["roles"],
+    queryFn: () => RolesService.listRoles(),
+    enabled: isOpen,
+  })
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
@@ -60,14 +73,41 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
     defaultValues: {
       email: user.email,
       username: user.username,
-      is_superuser: user.is_staff,
+      is_superuser: false,
+      is_staff: user.is_staff,
       is_active: user.is_active,
+      role_id: user.role_id ? String(user.role_id) : "__none__",
     },
   })
 
   const mutation = useMutation({
-    mutationFn: (data: UserUpdateIn) =>
-      UsersService.updateUser({ userId: user.id, requestBody: data }),
+    mutationFn: async (data: FormData) => {
+      const submitData: UserUpdateIn = {
+        email: data.email,
+        username: data.username,
+        is_active: data.is_active,
+        is_superuser: data.is_superuser,
+        is_staff: data.is_staff,
+      }
+      if (data.password) {
+        submitData.password = data.password
+      }
+
+      const updatedUser = await UsersService.updateUser({
+        userId: user.id,
+        requestBody: submitData,
+      })
+
+      const nextRoleId = data.role_id && data.role_id !== "__none__" ? Number(data.role_id) : null
+      if (nextRoleId && nextRoleId !== user.role_id) {
+        await UsersService.assignRole({
+          userId: user.id,
+          requestBody: { role_id: nextRoleId },
+        })
+      }
+
+      return updatedUser
+    },
     onSuccess: () => {
       showSuccessToast("用户更新成功")
       setIsOpen(false)
@@ -79,19 +119,7 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
     },
   })
 
-  const onSubmit = (data: FormData) => {
-    const submitData: UserUpdateIn = {
-      email: data.email,
-      username: data.username,
-      is_active: data.is_active,
-      is_superuser: data.is_superuser,
-      is_staff: data.is_staff,
-    }
-    if (data.password) {
-      submitData.password = data.password
-    }
-    mutation.mutate(submitData)
-  }
+  const onSubmit = (data: FormData) => mutation.mutate(data)
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -145,6 +173,31 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                     <FormControl>
                       <Input placeholder="留空则不修改" type="password" {...field} />
                     </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="role_id"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>角色</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="选择角色" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="__none__">不设置角色</SelectItem>
+                        {roles.map((role) => (
+                          <SelectItem key={role.id} value={String(role.id)}>
+                            {role.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}

@@ -2,12 +2,14 @@ import DeleteConfirmation from "./DeleteConfirmation"
 
 const DeleteAccount = () => {
   return (
-    <div className="max-w-md mt-4 rounded-lg border border-destructive/50 p-4">
-      <h3 className="font-semibold text-destructive">Delete Account</h3>
+    <div className="max-w-xl rounded-lg border border-destructive/30 bg-destructive/5 p-5">
+      <h3 className="font-semibold text-destructive">删除账户</h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        Permanently delete your account and all associated data.
+        该操作不可恢复，会永久删除当前账户及关联数据。请确认你已经完成必要备份。
       </p>
-      <DeleteConfirmation />
+      <div className="mt-4">
+        <DeleteConfirmation />
+      </div>
     </div>
   )
 }

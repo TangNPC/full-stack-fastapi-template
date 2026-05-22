@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import func
+from sqlalchemy import delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -9,6 +9,15 @@ from app.executions.models import ClientExecution, ClientExecutionLog
 
 def _utcnow() -> datetime:
     return now_in_app_timezone()
+
+
+def _normalize_datetime_pair(started_at: datetime, finished_at: datetime) -> tuple[datetime, datetime]:
+    """Normalize datetime pair so subtraction works across SQLite naive values."""
+    if started_at.tzinfo is None and finished_at.tzinfo is not None:
+        return started_at.replace(tzinfo=finished_at.tzinfo), finished_at
+    if started_at.tzinfo is not None and finished_at.tzinfo is None:
+        return started_at, finished_at.replace(tzinfo=started_at.tzinfo)
+    return started_at, finished_at
 
 
 async def create_client_execution(
@@ -51,7 +60,8 @@ async def finish_client_execution(
     execution.status = status
     execution.finished_at = now
     if execution.started_at:
-        execution.duration = int((now - execution.started_at).total_seconds())
+        started_at, finished_at = _normalize_datetime_pair(execution.started_at, now)
+        execution.duration = int((finished_at - started_at).total_seconds())
     if result_message:
         execution.result_message = result_message
     if extra_info:
@@ -94,6 +104,23 @@ async def list_client_executions(
     return list(result.scalars().all())
 
 
+async def get_latest_running_client_execution(
+    session: AsyncSession,
+    client_id: str,
+) -> ClientExecution | None:
+    """Get the latest running execution for a specific client."""
+    result = await session.execute(
+        select(ClientExecution)
+        .where(
+            ClientExecution.client_id == client_id,
+            ClientExecution.status == "running",
+        )
+        .order_by(ClientExecution.created_at.desc())
+        .limit(1)
+    )
+    return result.scalars().first()
+
+
 async def get_client_execution(
     session: AsyncSession,
     execution_id: int,
@@ -109,13 +136,21 @@ async def get_client_execution_logs(
     limit: int = 500,
 ) -> list[ClientExecutionLog]:
     """Get logs for a client execution."""
-    result = await session.execute(
+    execution = await session.get(ClientExecution, execution_id)
+    if not execution:
+        return []
+
+    query = (
         select(ClientExecutionLog)
         .where(ClientExecutionLog.execution_id == execution_id)
         .order_by(ClientExecutionLog.created_at.asc())
-        .offset(skip)
-        .limit(limit)
     )
+    if execution.started_at:
+        query = query.where(ClientExecutionLog.created_at >= execution.started_at)
+    if execution.finished_at:
+        query = query.where(ClientExecutionLog.created_at <= execution.finished_at)
+
+    result = await session.execute(query.offset(skip).limit(limit))
     return list(result.scalars().all())
 
 
@@ -126,6 +161,9 @@ async def delete_client_execution(
     execution = await session.get(ClientExecution, execution_id)
     if not execution:
         return False
+    await session.execute(
+        delete(ClientExecutionLog).where(ClientExecutionLog.execution_id == execution_id)
+    )
     await session.delete(execution)
     await session.commit()
     return True

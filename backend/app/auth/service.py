@@ -171,7 +171,9 @@ async def create_user(session: AsyncSession, data: UserCreate) -> UserWithRoleOu
     user = User(
         username=data.username, email=data.email,
         hashed_password=security.get_password_hash(data.password),
-        is_active=True,
+        is_active=data.is_active,
+        is_superuser=data.is_superuser,
+        is_staff=data.is_staff,
     )
     session.add(user)
     await session.commit()
