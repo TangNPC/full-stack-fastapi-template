@@ -6,6 +6,7 @@ from typing import Any
 
 import requests
 
+from app.core.config import settings
 from app.crypto import encrypt_password
 
 
@@ -19,7 +20,7 @@ class YDAccountAuthenticator:
         self._password = password
         self.auth_token = auth_token
         self._session = requests.Session()
-        self._session.verify = False
+        self._session.verify = settings.WINROBOT_SSL_VERIFY
 
     def _encrypt_password(self) -> str:
         return encrypt_password(self._password)
@@ -112,7 +113,12 @@ def get_yd_user_info(access_token: str) -> dict[str, Any]:
         "Accept-Encoding": "gzip, deflate, br",
     }
     try:
-        response = requests.get(url, headers=headers, timeout=10, verify=False)
+        response = requests.get(
+            url,
+            headers=headers,
+            timeout=10,
+            verify=settings.WINROBOT_SSL_VERIFY,
+        )
         response.raise_for_status()
         data = response.json()
         if data.get("success") and data.get("data"):

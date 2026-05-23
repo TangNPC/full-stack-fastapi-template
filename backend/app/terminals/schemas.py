@@ -34,3 +34,10 @@ class TerminalTokenUpdate(SQLModel):
 class TerminalTokenVerifyIn(SQLModel):
     token: str
     clientId: str | None = None
+
+
+class TerminalTokenVerifyResponse(SQLModel):
+    valid: bool
+    name: str | None = None
+    bind_machine: str | None = None
+    message: str | None = None

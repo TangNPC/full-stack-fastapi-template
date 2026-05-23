@@ -91,10 +91,19 @@ class WorkQueueItemBatchCreate(SQLModel):
     items: list[WorkQueueItemCreate]
 
 
+class WorkQueueItemBatchCreateResponse(SQLModel):
+    success: bool = True
+    count: int
+
+
 class WorkQueueItemClaim(SQLModel):
     worker_id: str
     worker_ip: str | None = None
     worker_hostname: str | None = None
+
+
+class WorkQueueActionResponse(SQLModel):
+    success: bool = True
 
 
 class WorkQueueItemComplete(SQLModel):

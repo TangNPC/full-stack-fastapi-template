@@ -710,13 +710,14 @@ def build_shadowbot_pending_result(pid: int) -> str:
 #  ShadowBot 任务等待线程
 # ──────────────────────────────────────────────────────
 class ShadowBotWaitThread(QThread):
-    finished_result = Signal(str, str)  # command_id, result
+    finished_result = Signal(str, str, str)  # command_id, execution_id, result
 
-    def __init__(self, robot_uuid, pid, command_id, ws_thread=None, client_id=''):
+    def __init__(self, robot_uuid, pid, command_id, execution_id="", ws_thread=None, client_id=''):
         super().__init__()
         self.robot_uuid = robot_uuid
         self.pid = pid
         self.command_id = command_id
+        self.execution_id = execution_id
         self.ws_thread = ws_thread
         self.client_id = client_id
 
@@ -726,7 +727,7 @@ class ShadowBotWaitThread(QThread):
             self.ws_thread, self.client_id,
             self.command_id
         )
-        self.finished_result.emit(self.command_id, result)
+        self.finished_result.emit(self.command_id, self.execution_id, result)
 
 
 def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', command_id=''):
@@ -1203,7 +1204,7 @@ class MainWindow(QMainWindow):
         fv.setSpacing(8)
 
         # 加载上次保存的配置作为默认值
-        saved_url = self._saved_config.get('url', 'ws://127.0.0.1:8000/ws')
+        saved_url = self._saved_config.get('url', 'ws://127.0.0.1:8000/api/v1/ws')
         saved_token = self._saved_config.get('token', '')
         saved_name = self._saved_config.get('clientName', '')
 
@@ -1473,12 +1474,23 @@ class MainWindow(QMainWindow):
                 "payload": {"token": token or ""}
             })
 
-    def _start_shadowbot_wait(self, robot_uuid: str | None, pid: int, command_id: str, output: str):
+    def _start_shadowbot_wait(
+        self,
+        robot_uuid: str | None,
+        pid: int,
+        command_id: str,
+        execution_id: str,
+        output: str,
+    ):
         self._log_msg(f"{output}, waiting for task completion...")
         self.ws_thread._suppress_monitor_sync = True
         wait_thread = ShadowBotWaitThread(
-            robot_uuid, pid, command_id,
-            self.ws_thread, self.ws_thread.client_id
+            robot_uuid,
+            pid,
+            command_id,
+            execution_id,
+            self.ws_thread,
+            self.ws_thread.client_id,
         )
         wait_thread.finished_result.connect(self._on_shadowbot_finished)
         wait_thread.start()
@@ -1507,7 +1519,13 @@ class MainWindow(QMainWindow):
         robot_uuid = extract_robot_uuid(shadowbot_args)
 
         if result.get("kind") == "shadowbot" and result.get("success") and isinstance(pid, int):
-            self._start_shadowbot_wait(robot_uuid, pid, command_id, output)
+            self._start_shadowbot_wait(
+                robot_uuid,
+                pid,
+                command_id,
+                self._active_execution_id,
+                output,
+            )
             return
 
         self._log_msg(
@@ -1569,16 +1587,23 @@ class MainWindow(QMainWindow):
             debug_log(f"[ui] message handling failed: {e}", logging.WARNING)
             self._log_msg(raw)
 
-    def _on_shadowbot_finished(self, command_id, result):
+    def _on_shadowbot_finished(self, command_id, execution_id, result):
         self._log_msg(f"[result] {result[:200]}..." if len(result) > 200 else f"[result] {result}")
         # 清理已完成的 wait thread，若全部完成则恢复 monitor_loop 的 tasklog 同步
         threads = getattr(self, '_shadowbot_wait_threads', [])
         self._shadowbot_wait_threads = [t for t in threads if t.isRunning()]
         if not self._shadowbot_wait_threads and self.ws_thread:
             self.ws_thread._suppress_monitor_sync = False
+        success = False
+        try:
+            parsed_result = json.loads(result)
+            success = bool(parsed_result.get("success", False))
+        except (TypeError, ValueError, json.JSONDecodeError):
+            success = False
         self._send_cmd_result(
             command_id=command_id,
-            success=True,
+            execution_id=execution_id,
+            success=success,
             output=result,
         )
 
@@ -1586,17 +1611,25 @@ class MainWindow(QMainWindow):
         if self.ws_thread:
             self.ws_thread.send(payload)
 
-    def _send_cmd_result(self, command_id: str, success: bool, output: str):
+    def _send_cmd_result(
+        self,
+        command_id: str,
+        success: bool,
+        output: str,
+        execution_id: str | None = None,
+    ):
+        resolved_execution_id = execution_id if execution_id is not None else self._active_execution_id
         self._send_ws_message({
             "type": "CMD_RESULT",
             "data": {
                 "id": command_id,
-                "executionId": self._active_execution_id,
+                "executionId": resolved_execution_id,
                 "success": success,
                 "output": output,
             }
         })
-        self._active_execution_id = ""
+        if execution_id is None or execution_id == self._active_execution_id:
+            self._active_execution_id = ""
 
     def _set_status_label(self, text: str, color: str):
         self._sta_val.setText(text)

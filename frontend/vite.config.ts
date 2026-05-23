@@ -11,6 +11,32 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) {
+            return
+          }
+          if (id.includes("@tanstack")) {
+            return "tanstack"
+          }
+          if (id.includes("@radix-ui")) {
+            return "radix"
+          }
+          if (id.includes("lucide-react")) {
+            return "icons"
+          }
+          if (id.includes("axios")) {
+            return "network"
+          }
+          if (id.includes("react-dom") || id.includes("/react/")) {
+            return "react-core"
+          }
+        },
+      },
+    },
+  },
   plugins: [
     tanstackRouter({
       target: "react",

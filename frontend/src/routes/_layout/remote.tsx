@@ -1,6 +1,5 @@
 ﻿import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { useCallback, useEffect, useRef, useState } from "react"
 import {
   Check,
   ChevronsUpDown,
@@ -19,11 +18,18 @@ import {
   Trash2,
   Unlink,
 } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import {
-  type TerminalTokenPublic,
+  type ClientExecutionLogPublic,
+  type ClientExecutionPublic,
   DefaultService,
+  type DispatchCommandIn,
+  type TerminalClientInfo,
+  type TerminalTokenPublic,
   TerminalTokensService,
+  type WinrobotApp,
+  WinrobotService,
 } from "@/client"
 import { ExecutionLogDialog } from "@/components/execution-log-dialog"
 import {
@@ -69,15 +75,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import useCustomToast from "@/hooks/useCustomToast"
 import { useAdminWebSocket } from "@/hooks/useAdminWebSocket"
-import {
-  executionApi,
-  type ClientExecution,
-  type ClientExecutionLog,
-  type WinrobotApp,
-  winrobotApi,
-} from "@/lib/winrobot-api"
+import useCustomToast from "@/hooks/useCustomToast"
+import { requirePermission } from "@/lib/route-permissions"
 import { cn } from "@/lib/utils"
 
 const POLL_INTERVAL = 5000
@@ -107,6 +107,9 @@ function formatParams(params: Record<string, unknown> | undefined) {
   }
 }
 
+type ClientExecution = ClientExecutionPublic
+type ClientExecutionLog = ClientExecutionLogPublic
+
 function getExecutionStatusVariant(status: string) {
   switch (status) {
     case "success":
@@ -119,7 +122,13 @@ function getExecutionStatusVariant(status: string) {
 }
 
 function getTerminalDisplayName(terminal: any) {
-  return terminal.clientName || terminal.tokenName || terminal.hostname || terminal.clientId || terminal.id
+  return (
+    terminal.clientName ||
+    terminal.tokenName ||
+    terminal.hostname ||
+    terminal.clientId ||
+    terminal.id
+  )
 }
 
 const stickyActionCellClass =
@@ -132,10 +141,19 @@ const stickyActionHeadClass = cn(
 
 export const Route = createFileRoute("/_layout/remote")({
   component: Remote,
+  beforeLoad: async () => {
+    await requirePermission("remote")
+  },
   head: () => ({ meta: [{ title: "远程终端 - XbotProject" }] }),
 })
 
-function TokenDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+function TokenDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+}) {
   const queryClient = useQueryClient()
   const toast = useCustomToast()
   const [name, setName] = useState("")
@@ -160,21 +178,29 @@ function TokenDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
   })
 
   const deleteMutation = useMutation({
-    mutationFn: (id: number) => TerminalTokensService.deleteToken({ tokenId: id }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["terminal-tokens"] }),
+    mutationFn: (id: number) =>
+      TerminalTokensService.deleteToken({ tokenId: id }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["terminal-tokens"] }),
     onError: (err) => toast.showErrorToast(String(err)),
   })
 
   const unbindMutation = useMutation({
-    mutationFn: (id: number) => TerminalTokensService.unbindToken({ tokenId: id }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["terminal-tokens"] }),
+    mutationFn: (id: number) =>
+      TerminalTokensService.unbindToken({ tokenId: id }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["terminal-tokens"] }),
     onError: (err) => toast.showErrorToast(String(err)),
   })
 
   const toggleMutation = useMutation({
     mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) =>
-      TerminalTokensService.updateToken({ tokenId: id, requestBody: { is_active: isActive } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["terminal-tokens"] }),
+      TerminalTokensService.updateToken({
+        tokenId: id,
+        requestBody: { is_active: isActive },
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["terminal-tokens"] }),
     onError: (err) => toast.showErrorToast(String(err)),
   })
 
@@ -219,12 +245,12 @@ function TokenDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
         onOpenChange(value)
       }}
     >
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>令牌管理</DialogTitle>
-            <DialogDescription>
-              创建、停用、解绑和删除终端令牌，客户端首次连接时可使用这些令牌完成绑定。
-            </DialogDescription>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>令牌管理</DialogTitle>
+          <DialogDescription>
+            创建、停用、解绑和删除终端令牌，客户端首次连接时可使用这些令牌完成绑定。
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -233,20 +259,22 @@ function TokenDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
               <p className="text-sm font-medium text-green-800 dark:text-green-200">
                 新令牌已生成，请立即复制保存
               </p>
-              <code className="mt-1 block break-all text-sm select-all">{newToken}</code>
+              <code className="mt-1 block break-all text-sm select-all">
+                {newToken}
+              </code>
               <Button
                 size="sm"
                 variant="outline"
                 className="mt-2"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(newToken)
-                    toast.showSuccessToast?.("复制成功")
-                  }}
-                >
-                  <Copy className="size-3.5" /> 复制
-                </Button>
-              </div>
-            )}
+                onClick={() => {
+                  void navigator.clipboard.writeText(newToken)
+                  toast.showSuccessToast?.("复制成功")
+                }}
+              >
+                <Copy className="size-3.5" /> 复制
+              </Button>
+            </div>
+          )}
 
           <div className="flex items-center gap-2">
             <Input
@@ -280,11 +308,20 @@ function TokenDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
                 <div key={token.id} className="space-y-2 rounded-lg border p-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-sm font-medium">{token.name}</span>
+                      <span className="truncate text-sm font-medium">
+                        {token.name}
+                      </span>
                       {token.is_active ? (
-                        <Badge variant="secondary" className="shrink-0 text-xs">启用</Badge>
+                        <Badge variant="secondary" className="shrink-0 text-xs">
+                          启用
+                        </Badge>
                       ) : (
-                        <Badge variant="outline" className="shrink-0 text-xs text-muted-foreground">停用</Badge>
+                        <Badge
+                          variant="outline"
+                          className="shrink-0 text-xs text-muted-foreground"
+                        >
+                          停用
+                        </Badge>
                       )}
                       {token.bind_machine ? (
                         <Badge
@@ -295,7 +332,10 @@ function TokenDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
                           已绑定
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="shrink-0 text-xs text-muted-foreground">
+                        <Badge
+                          variant="outline"
+                          className="shrink-0 text-xs text-muted-foreground"
+                        >
                           未绑定
                         </Badge>
                       )}
@@ -306,7 +346,12 @@ function TokenDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
                         size="icon"
                         variant="ghost"
                         className="size-7"
-                        onClick={() => toggleMutation.mutate({ id: token.id, isActive: !token.is_active })}
+                        onClick={() =>
+                          toggleMutation.mutate({
+                            id: token.id,
+                            isActive: !token.is_active,
+                          })
+                        }
                         title={token.is_active ? "停用" : "启用"}
                       >
                         {token.is_active ? (
@@ -383,14 +428,16 @@ function DispatchDialog({
   const [params, setParams] = useState("{}")
   const [tokenRequesting, setTokenRequesting] = useState(false)
   const [clientToken, setClientToken] = useState<string | null>(null)
-  const [appOptions, setAppOptions] = useState<{ value: string; label: string }[]>([])
+  const [appOptions, setAppOptions] = useState<
+    { value: string; label: string }[]
+  >([])
   const [appSearchLoading, setAppSearchLoading] = useState(false)
   const [appSearchOpen, setAppSearchOpen] = useState(false)
   const [appSearchQuery, setAppSearchQuery] = useState("")
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const dispatchMutation = useMutation({
-    mutationFn: (data: Record<string, unknown>) =>
+    mutationFn: (data: DispatchCommandIn) =>
       DefaultService.dispatchCommand({ requestBody: data }),
     onSuccess: () => {
       toast.showSuccessToast?.("下发成功")
@@ -429,46 +476,56 @@ function DispatchDialog({
     }
   }, [open, clientId, send, onMessage])
 
-  const handleAppSearch = useCallback((query: string) => {
-    if (!clientToken) return
+  const handleAppSearch = useCallback(
+    (query: string) => {
+      if (!clientToken) return
 
-    if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
-    if (!query.trim()) {
-      setAppOptions([])
-      return
-    }
-
-    searchTimerRef.current = setTimeout(async () => {
-      setAppSearchLoading(true)
-      try {
-        const response = await winrobotApi.getAppsWithToken(clientToken, 1, 50, query)
-        setAppOptions(
-          response.results.map((app: WinrobotApp) => ({
-            value: app.app_id,
-            label: app.name,
-          }))
-        )
-      } catch (error: any) {
-        toast.showErrorToast?.(error?.message || "搜索应用失败")
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
+      if (!query.trim()) {
         setAppOptions([])
-      } finally {
-        setAppSearchLoading(false)
+        return
       }
-    }, 300)
-  }, [clientToken, toast])
+
+      searchTimerRef.current = setTimeout(async () => {
+        setAppSearchLoading(true)
+        try {
+          const response = await WinrobotService.getAppsWithToken({
+            requestBody: {
+              token: clientToken,
+              page: 1,
+              size: 50,
+              name: query,
+            },
+          })
+          setAppOptions(
+            response.results.map((app: WinrobotApp) => ({
+              value: app.app_id,
+              label: app.name,
+            })),
+          )
+        } catch (error: any) {
+          toast.showErrorToast?.(error?.message || "搜索应用失败")
+          setAppOptions([])
+        } finally {
+          setAppSearchLoading(false)
+        }
+      }, 300)
+    },
+    [clientToken, toast],
+  )
 
   const selectedLabel = appId
-    ? (appOptions.find((option) => option.value === appId)?.label || appId)
+    ? appOptions.find((option) => option.value === appId)?.label || appId
     : ""
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>下发应用</DialogTitle>
-            <DialogDescription>
-              向指定终端下发应用，并传入运行参数。
-            </DialogDescription>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>下发应用</DialogTitle>
+          <DialogDescription>
+            向指定终端下发应用，并传入运行参数。
+          </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4 py-2">
@@ -492,17 +549,20 @@ function DispatchDialog({
                     className={cn(
                       "flex h-9 w-full items-center justify-between rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors",
                       "hover:bg-accent hover:text-accent-foreground",
-                      !appId && "text-muted-foreground"
+                      !appId && "text-muted-foreground",
                     )}
-                    >
-                      <span className="truncate">
-                        {selectedLabel || "请选择应用..."}
-                      </span>
+                  >
+                    <span className="truncate">
+                      {selectedLabel || "请选择应用..."}
+                    </span>
                     <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
                   </button>
                 </PopoverTrigger>
 
-                <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                <PopoverContent
+                  className="w-[var(--radix-popover-trigger-width)] p-0"
+                  align="start"
+                >
                   <div className="flex items-center border-b px-3">
                     <Search className="mr-2 size-4 shrink-0 opacity-50" />
                     <input
@@ -531,7 +591,7 @@ function DispatchDialog({
                           key={option.value}
                           className={cn(
                             "flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-accent",
-                            appId === option.value && "bg-accent"
+                            appId === option.value && "bg-accent",
                           )}
                           onClick={() => {
                             setAppId(option.value)
@@ -542,7 +602,9 @@ function DispatchDialog({
                           <Check
                             className={cn(
                               "size-4 shrink-0",
-                              appId === option.value ? "opacity-100" : "opacity-0"
+                              appId === option.value
+                                ? "opacity-100"
+                                : "opacity-0",
                             )}
                           />
                           <span className="truncate">{option.label}</span>
@@ -612,12 +674,14 @@ function Remote() {
   const [tokenOpen, setTokenOpen] = useState(false)
   const [dispatchClient, setDispatchClient] = useState<string | null>(null)
   const [stopTarget, setStopTarget] = useState<string | null>(null)
-  const [deleteExecutionTarget, setDeleteExecutionTarget] = useState<ClientExecution | null>(null)
+  const [deleteExecutionTarget, setDeleteExecutionTarget] =
+    useState<ClientExecution | null>(null)
   const [liveLogClientId, setLiveLogClientId] = useState<string | null>(null)
   const [liveLogClientName, setLiveLogClientName] = useState("")
   const [activeTab, setActiveTab] = useState("terminals")
   const [historySearch, setHistorySearch] = useState("")
-  const [historyExecution, setHistoryExecution] = useState<ClientExecution | null>(null)
+  const [historyExecution, setHistoryExecution] =
+    useState<ClientExecution | null>(null)
 
   const { data: terminals, refetch: refetchTerminals } = useQuery<any[]>({
     queryKey: ["terminals"],
@@ -625,9 +689,15 @@ function Remote() {
     refetchInterval: POLL_INTERVAL,
   })
 
-  const terminalList = Array.isArray(terminals) ? terminals : []
+  const terminalList: TerminalClientInfo[] = Array.isArray(terminals)
+    ? terminals
+    : []
 
-  const { data: liveLogData, isLoading: liveLogLoading, refetch: refetchLiveLogs } = useQuery<any>({
+  const {
+    data: liveLogData,
+    isLoading: liveLogLoading,
+    refetch: refetchLiveLogs,
+  } = useQuery<any>({
     queryKey: ["client-logs", liveLogClientId],
     queryFn: () => DefaultService.getLogs({ clientId: liveLogClientId! }),
     enabled: !!liveLogClientId,
@@ -638,16 +708,17 @@ function Remote() {
     const raw = liveLogData?.logs
     if (!Array.isArray(raw)) return []
     return raw.map((entry: any) =>
-      typeof entry === "string" ? entry : entry.message || entry.text || JSON.stringify(entry)
+      typeof entry === "string"
+        ? entry
+        : entry.message || entry.text || JSON.stringify(entry),
     )
   })()
 
-  const {
-    data: executions = [],
-    isLoading: executionsLoading,
-  } = useQuery<ClientExecution[]>({
+  const { data: executions = [], isLoading: executionsLoading } = useQuery<
+    ClientExecution[]
+  >({
     queryKey: ["client-executions"],
-    queryFn: () => executionApi.list(undefined, 0, 100),
+    queryFn: () => DefaultService.getClientExecutions({ skip: 0, limit: 100 }),
     refetchInterval: POLL_INTERVAL,
   })
 
@@ -657,13 +728,17 @@ function Remote() {
     refetch: refetchHistoryLogs,
   } = useQuery<ClientExecutionLog[]>({
     queryKey: ["client-execution-logs", historyExecution?.id],
-    queryFn: () => executionApi.getLogs(historyExecution!.id),
+    queryFn: () =>
+      DefaultService.getClientExecutionLogsEndpoint({
+        executionId: historyExecution!.id,
+      }),
     enabled: !!historyExecution,
     refetchInterval: historyExecution ? 3000 : false,
   })
 
   const deleteExecutionMutation = useMutation({
-    mutationFn: (executionId: number) => executionApi.remove(executionId),
+    mutationFn: (executionId: number) =>
+      DefaultService.deleteClientExecutionEndpoint({ executionId }),
     onSuccess: (_, executionId) => {
       toast.showSuccessToast?.("删除记录成功")
       if (historyExecution?.id === executionId) {
@@ -738,9 +813,7 @@ function Remote() {
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">远程终端</h1>
-        <p className="text-muted-foreground">
-          当前在线终端数：{onlineCount}
-        </p>
+        <p className="text-muted-foreground">当前在线终端数：{onlineCount}</p>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -764,7 +837,11 @@ function Remote() {
                 />
               </div>
             )}
-            <Button variant="outline" size="sm" onClick={() => setTokenOpen(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setTokenOpen(true)}
+            >
               <Key className="size-4" /> 令牌管理
             </Button>
             <Button variant="outline" size="sm" onClick={handleRefresh}>
@@ -794,15 +871,17 @@ function Remote() {
                       <span
                         className={cn(
                           "inline-block size-2 shrink-0 rounded-full",
-                          terminal.engineStatus?.status === "running" || (
-                            terminal.lastLogTime && Date.now() / 1000 - terminal.lastLogTime < 10
-                          )
+                          terminal.engineStatus?.status === "running" ||
+                            (terminal.lastLogTime &&
+                              Date.now() / 1000 - terminal.lastLogTime < 10)
                             ? "bg-orange-500"
-                            : "bg-green-500"
+                            : "bg-green-500",
                         )}
                       />
                       <Monitor className="size-4 shrink-0" />
-                      <span className="truncate text-xs">{getTerminalDisplayName(terminal)}</span>
+                      <span className="truncate text-xs">
+                        {getTerminalDisplayName(terminal)}
+                      </span>
                     </div>
                   </TableCell>
 
@@ -822,10 +901,15 @@ function Remote() {
 
                   <TableCell className="py-2.5">
                     {(() => {
-                      const isRunning = terminal.engineStatus?.status === "running"
-                        || (terminal.lastLogTime && Date.now() / 1000 - terminal.lastLogTime < 10)
+                      const isRunning =
+                        terminal.engineStatus?.status === "running" ||
+                        (terminal.lastLogTime &&
+                          Date.now() / 1000 - terminal.lastLogTime < 10)
                       return (
-                        <Badge variant={isRunning ? "default" : "secondary"} className="text-xs">
+                        <Badge
+                          variant={isRunning ? "default" : "secondary"}
+                          className="text-xs"
+                        >
                           {isRunning ? "运行中" : "空闲"}
                         </Badge>
                       )
@@ -848,7 +932,9 @@ function Remote() {
                             className="size-8"
                             onClick={(event) => {
                               event.stopPropagation()
-                              setDispatchClient(terminal.clientId || terminal.id)
+                              setDispatchClient(
+                                terminal.clientId || terminal.id,
+                              )
                             }}
                           >
                             <Send className="size-3.5" />
@@ -866,8 +952,14 @@ function Remote() {
                             onClick={(event) => {
                               event.stopPropagation()
                               setHistoryExecution(null)
-                              setLiveLogClientId(terminal.clientId || terminal.id)
-                              setLiveLogClientName(terminal.hostname || terminal.clientId || terminal.id)
+                              setLiveLogClientId(
+                                terminal.clientId || terminal.id,
+                              )
+                              setLiveLogClientName(
+                                terminal.hostname ||
+                                  terminal.clientId ||
+                                  terminal.id,
+                              )
                             }}
                           >
                             <FileText className="size-3.5" />
@@ -917,7 +1009,10 @@ function Remote() {
 
               {terminalList.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center text-muted-foreground">
+                  <TableCell
+                    colSpan={7}
+                    className="text-center text-muted-foreground"
+                  >
                     暂无在线终端
                   </TableCell>
                 </TableRow>
@@ -934,7 +1029,9 @@ function Remote() {
               </div>
             ) : filteredExecutions.length === 0 ? (
               <div className="rounded-lg border py-10 text-center text-sm text-muted-foreground">
-                {normalizedHistorySearch ? "没有匹配的运行记录" : "暂无运行记录"}
+                {normalizedHistorySearch
+                  ? "没有匹配的运行记录"
+                  : "暂无运行记录"}
               </div>
             ) : (
               <Table>
@@ -981,7 +1078,9 @@ function Remote() {
                       </TableCell>
 
                       <TableCell className="py-2.5">
-                        <Badge variant={getExecutionStatusVariant(execution.status)}>
+                        <Badge
+                          variant={getExecutionStatusVariant(execution.status)}
+                        >
                           {execution.status}
                         </Badge>
                       </TableCell>
@@ -997,9 +1096,15 @@ function Remote() {
                       <TableCell className="max-w-xs py-2.5">
                         <div
                           className="truncate text-xs text-muted-foreground"
-                          title={execution.result_message || execution.extra_info || "-"}
+                          title={
+                            execution.result_message ||
+                            execution.extra_info ||
+                            "-"
+                          }
                         >
-                          {execution.result_message || execution.extra_info || "-"}
+                          {execution.result_message ||
+                            execution.extra_info ||
+                            "-"}
                         </div>
                       </TableCell>
 
@@ -1067,20 +1172,20 @@ function Remote() {
       />
 
       <AlertDialog open={!!stopTarget} onOpenChange={() => setStopTarget(null)}>
-          <AlertDialogContent>
+        <AlertDialogContent>
           <AlertDialogHeader>
-              <AlertDialogTitle>停止运行</AlertDialogTitle>
+            <AlertDialogTitle>停止运行</AlertDialogTitle>
             <AlertDialogDescription>
-                {`确定要向终端 ${stopTarget} 发送停止指令吗？`}
-              </AlertDialogDescription>
+              {`确定要向终端 ${stopTarget} 发送停止指令吗？`}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-              <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive hover:bg-destructive/90"
               onClick={() => stopTarget && handleStop(stopTarget)}
             >
-                确认停止
+              确认停止
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1101,7 +1206,9 @@ function Remote() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteExecutionMutation.isPending}>取消</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleteExecutionMutation.isPending}>
+              取消
+            </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive hover:bg-destructive/90"
               disabled={deleteExecutionMutation.isPending}

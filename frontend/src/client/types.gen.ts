@@ -16,12 +16,11 @@ export type AppCreate = {
     notification_emails?: string;
     notification_webhooks?: string;
     is_active?: boolean;
-    template_id?: (number | null);
     yd_account_id?: (number | null);
-    shop_ids?: Array<(number)>;
 };
 
 export type AppPublic = {
+    id: number;
     name: string;
     task_type?: string;
     description?: (string | null);
@@ -39,10 +38,7 @@ export type AppPublic = {
     is_active?: boolean;
     last_run_time?: (string | null);
     next_run_time?: (string | null);
-    id: number;
-    shops_count?: number;
     created_by_name?: (string | null);
-    template_name?: (string | null);
     yd_account_id?: (number | null);
     yd_account_name?: (string | null);
     yd_account_username?: (string | null);
@@ -66,23 +62,72 @@ export type AppUpdate = {
     notification_emails?: (string | null);
     notification_webhooks?: (string | null);
     is_active?: (boolean | null);
-    template_id?: (number | null);
     yd_account_id?: (number | null);
-    shop_ids?: (Array<(number)> | null);
 };
 
 export type AssignRoleIn = {
-    role_id: number;
+    role_id?: (number | null);
 };
 
 export type AssignRoleSuccess = {
     success?: boolean;
 };
 
+export type Body_winrobot_upload_app = {
+    yd_account_id: number;
+    file?: (Blob | File);
+    app_name?: string;
+};
+
 export type ChangePasswordIn = {
     old_password: string;
     new_password: string;
     new_password2: string;
+};
+
+export type ClientExecutionLogPublic = {
+    id: number;
+    execution_id: number;
+    message: string;
+    created_at?: (string | null);
+};
+
+export type ClientExecutionPublic = {
+    id: number;
+    client_id: string;
+    client_name: string;
+    app_id: string;
+    app_name: string;
+    params?: {
+        [key: string]: unknown;
+    };
+    status: string;
+    started_at?: (string | null);
+    finished_at?: (string | null);
+    duration?: (number | null);
+    result_message?: (string | null);
+    extra_info?: (string | null);
+    created_at?: (string | null);
+};
+
+export type ClientLogEntry = {
+    clientId?: (string | null);
+    timestamp?: (number | null);
+    level?: (string | null);
+    message?: (string | null);
+    [key: string]: unknown;
+};
+
+export type ClientLogsResponse = {
+    clientId: string;
+    logs: Array<ClientLogEntry>;
+};
+
+export type DashboardDailyStat = {
+    date: string;
+    executions?: number;
+    success?: number;
+    failed?: number;
 };
 
 export type DashboardStats = {
@@ -93,10 +138,43 @@ export type DashboardStats = {
     today_failed?: number;
     platforms_count?: number;
     shops_count?: number;
+    online_terminals?: number;
+    active_tokens?: number;
+    inactive_tokens?: number;
+    bound_tokens?: number;
+    daily_stats?: Array<DashboardDailyStat>;
+};
+
+export type DeleteClientExecutionResponse = {
+    success?: boolean;
+};
+
+export type DispatchCommandIn = {
+    clientId: string;
+    appId?: string;
+    appName?: string;
+    commandId?: string;
+    params?: {
+        [key: string]: unknown;
+    };
+};
+
+export type DispatchCommandResponse = {
+    success: boolean;
+    error?: (string | null);
 };
 
 export type HTTPValidationError = {
     detail?: Array<ValidationError>;
+};
+
+export type KickByTokenIn = {
+    token: string;
+};
+
+export type KickByTokenResponse = {
+    success: boolean;
+    kicked?: Array<(string)>;
 };
 
 export type LoginIn = {
@@ -108,39 +186,6 @@ export type Message = {
     message: string;
 };
 
-export type PlatformCreate = {
-    name: string;
-    code: string;
-    description?: (string | null);
-    api_base_url?: (string | null);
-    is_active?: boolean;
-};
-
-export type PlatformPublic = {
-    name: string;
-    code: string;
-    description?: (string | null);
-    api_base_url?: (string | null);
-    is_active?: boolean;
-    id: number;
-    shops_count?: number;
-    created_by_name?: (string | null);
-    created_at?: (string | null);
-};
-
-export type PlatformsPublic = {
-    data: Array<PlatformPublic>;
-    count: number;
-};
-
-export type PlatformUpdate = {
-    name?: (string | null);
-    code?: (string | null);
-    description?: (string | null);
-    api_base_url?: (string | null);
-    is_active?: (boolean | null);
-};
-
 export type RoleCreate = {
     name: string;
     description?: (string | null);
@@ -150,13 +195,13 @@ export type RoleCreate = {
 };
 
 export type RolePublic = {
+    id: number;
     name: string;
     description?: (string | null);
     is_system?: boolean;
     permissions?: {
         [key: string]: unknown;
     };
-    id: number;
     users_count?: number;
     created_at?: (string | null);
     updated_at?: (string | null);
@@ -170,87 +215,21 @@ export type RoleUpdate = {
 } | null);
 };
 
-export type ShopCreate = {
-    platform_id: number;
-    name: string;
-    shop_id: string;
-    shop_url?: (string | null);
-    config?: {
-        [key: string]: unknown;
-    };
-    is_active?: boolean;
-};
-
-export type ShopPublic = {
-    name: string;
-    shop_id: string;
-    shop_url?: (string | null);
-    config?: {
-        [key: string]: unknown;
-    };
-    is_active?: boolean;
-    last_sync_time?: (string | null);
-    id: number;
-    platform_id: number;
-    platform_name?: (string | null);
-    platform_code?: (string | null);
-    created_by_name?: (string | null);
-    tasks_count?: number;
-    created_at?: (string | null);
-};
-
-export type ShopsPublic = {
-    data: Array<ShopPublic>;
-    count: number;
-};
-
-export type ShopUpdate = {
-    name?: (string | null);
-    shop_id?: (string | null);
-    shop_url?: (string | null);
-    config?: ({
+export type TerminalClientInfo = {
+    clientId: string;
+    clientName?: string;
+    hostname?: string;
+    os?: string;
+    version?: string;
+    ip?: string;
+    tokenName?: string;
+    tokenValue?: string;
+    status?: string;
+    lastHeartbeat?: (number | null);
+    lastLogTime?: (number | null);
+    engineStatus?: ({
     [key: string]: unknown;
 } | null);
-    is_active?: (boolean | null);
-};
-
-export type TaskExecutionPublic = {
-    execution_date: string;
-    status?: string;
-    start_time?: (string | null);
-    end_time?: (string | null);
-    duration?: (number | null);
-    retry_count?: number;
-    last_retry_time?: (string | null);
-    result_message?: (string | null);
-    error_message?: (string | null);
-    error_traceback?: (string | null);
-    extra_data?: {
-        [key: string]: unknown;
-    };
-    executor_ip?: (string | null);
-    executor_hostname?: (string | null);
-    executed_by_id?: (number | null);
-    id: number;
-    app_id: number;
-    shop_id: number;
-    task_name?: (string | null);
-    task_type?: (string | null);
-    shop_name?: (string | null);
-    platform_name?: (string | null);
-    executed_by_name?: (string | null);
-    created_at?: (string | null);
-};
-
-export type TaskLogPublic = {
-    level?: string;
-    message: string;
-    extra_info?: {
-        [key: string]: unknown;
-    };
-    id: number;
-    execution_id: number;
-    created_at?: (string | null);
 };
 
 export type TerminalTokenCreate = {
@@ -258,12 +237,12 @@ export type TerminalTokenCreate = {
 };
 
 export type TerminalTokenPublic = {
+    id: number;
     name: string;
     token: string;
     is_active?: boolean;
     last_used_at?: (string | null);
     bind_machine?: (string | null);
-    id: number;
     created_by_name?: (string | null);
     created_at?: (string | null);
     updated_at?: (string | null);
@@ -277,6 +256,13 @@ export type TerminalTokenUpdate = {
 export type TerminalTokenVerifyIn = {
     token: string;
     clientId?: (string | null);
+};
+
+export type TerminalTokenVerifyResponse = {
+    valid: boolean;
+    name?: (string | null);
+    bind_machine?: (string | null);
+    message?: (string | null);
 };
 
 export type Token = {
@@ -308,7 +294,7 @@ export type UserPermissionsOut = {
 };
 
 export type UserPublic = {
-    username: string;
+    username?: string;
     email?: string;
     is_active?: boolean;
     is_superuser?: boolean;
@@ -323,13 +309,15 @@ export type UserPublic = {
 } | null);
 };
 
-export type UserUpdateIn = {
+export type UserUpdate = {
     username?: (string | null);
     email?: (string | null);
-    password?: (string | null);
+    first_name?: (string | null);
+    last_name?: (string | null);
     is_active?: (boolean | null);
-    is_superuser?: (boolean | null);
     is_staff?: (boolean | null);
+    is_superuser?: (boolean | null);
+    password?: (string | null);
 };
 
 export type UserWithRoleOut = {
@@ -353,6 +341,59 @@ export type ValidationError = {
     };
 };
 
+export type WinrobotApp = {
+    app_id: string;
+    version_id?: (string | null);
+    name: string;
+    description?: (string | null);
+    icon?: (string | null);
+    authority?: (string | null);
+    version_status?: (string | null);
+    uia_type?: (string | null);
+    developer_count?: number;
+    develop_version?: (string | null);
+    current_version?: (string | null);
+    app_status?: (string | null);
+    develop_time?: (string | null);
+    update_time?: (string | null);
+    lock?: boolean;
+};
+
+export type WinrobotAppsResponse = {
+    results: Array<WinrobotApp>;
+    count: number;
+};
+
+export type WinrobotAppsWithTokenIn = {
+    token: string;
+    page?: number;
+    size?: number;
+    name?: string;
+};
+
+export type WinrobotImportResult = {
+    app_id: string;
+    app_name: string;
+};
+
+export type WinrobotImportShareIn = {
+    yd_account_id: number;
+    share_url: string;
+    password?: (string | null);
+    app_name?: (string | null);
+};
+
+export type WinrobotMigrateIn = {
+    source_yd_account_id: number;
+    target_yd_account_id: number;
+    app_id: string;
+    app_name: string;
+};
+
+export type WorkQueueActionResponse = {
+    success?: boolean;
+};
+
 export type WorkQueueCreate = {
     name: string;
     description?: (string | null);
@@ -364,6 +405,11 @@ export type WorkQueueCreate = {
 export type WorkQueueItemBatchCreate = {
     queue_id: number;
     items: Array<WorkQueueItemCreate>;
+};
+
+export type WorkQueueItemBatchCreateResponse = {
+    success?: boolean;
+    count: number;
 };
 
 export type WorkQueueItemClaim = {
@@ -401,13 +447,15 @@ export type WorkQueueItemHold = {
 };
 
 export type WorkQueueItemPublic = {
+    id: number;
+    queue_id: number;
     name: string;
     priority?: number;
     business_data?: {
         [key: string]: unknown;
     };
     status?: string;
-    effective_time?: string;
+    effective_time?: (string | null);
     expire_time?: (string | null);
     worker_id?: (string | null);
     worker_ip?: (string | null);
@@ -424,8 +472,6 @@ export type WorkQueueItemPublic = {
     extra_data?: {
         [key: string]: unknown;
     };
-    id: number;
-    queue_id: number;
     created_at?: (string | null);
     updated_at?: (string | null);
 };
@@ -437,6 +483,7 @@ export type WorkQueueItemReenqueue = {
 };
 
 export type WorkQueuePublic = {
+    id: number;
     name: string;
     description?: (string | null);
     max_retry_times?: number;
@@ -449,7 +496,6 @@ export type WorkQueuePublic = {
     processing_items?: number;
     completed_items?: number;
     failed_items?: number;
-    id: number;
     created_at?: (string | null);
     updated_at?: (string | null);
 };
@@ -470,12 +516,12 @@ export type YDAccountCreate = {
 };
 
 export type YDAccountPublic = {
+    id: number;
     name: string;
     username: string;
     status?: string;
     last_login?: (string | null);
     is_default?: boolean;
-    id: number;
     access_token?: string;
     token_expires_at?: (string | null);
     created_by_name?: (string | null);
@@ -521,14 +567,6 @@ export type AppsDeleteAppData = {
 };
 
 export type AppsDeleteAppResponse = (void);
-
-export type AppsRunAppData = {
-    appId: number;
-};
-
-export type AppsRunAppResponse = ({
-    [key: string]: unknown;
-});
 
 export type AppsToggleActiveData = {
     appId: number;
@@ -577,84 +615,45 @@ export type AuthGetPermissionsResponse = (UserPermissionsOut);
 
 export type DashboardGetDashboardResponse = (DashboardStats);
 
-export type GetTerminalsResponse = (unknown);
+export type GetTerminalsResponse = (Array<TerminalClientInfo>);
 
 export type GetLogsData = {
     clientId: string;
 };
 
-export type GetLogsResponse = (unknown);
+export type GetLogsResponse = (ClientLogsResponse);
 
 export type DispatchCommandData = {
-    requestBody: {
-        [key: string]: unknown;
-    };
+    requestBody: DispatchCommandIn;
 };
 
-export type DispatchCommandResponse = (unknown);
+export type DispatchCommandResponse2 = (DispatchCommandResponse);
 
 export type KickByTokenData = {
-    requestBody: {
-        [key: string]: unknown;
-    };
+    requestBody: KickByTokenIn;
 };
 
-export type KickByTokenResponse = (unknown);
+export type KickByTokenResponse2 = (KickByTokenResponse);
 
-export type ExecutionsListExecutionsData = {
-    appId?: (number | null);
-    limit?: number;
-    shopId?: (number | null);
-    skip?: number;
-    status?: (string | null);
-};
-
-export type ExecutionsListExecutionsResponse = (Array<TaskExecutionPublic>);
-
-export type ExecutionsGetExecutionData = {
-    executionId: number;
-};
-
-export type ExecutionsGetExecutionResponse = (TaskExecutionPublic);
-
-export type ExecutionsGetExecutionLogsData = {
-    executionId: number;
-};
-
-export type ExecutionsGetExecutionLogsResponse = (Array<TaskLogPublic>);
-
-export type PlatformsListPlatformsData = {
-    isActive?: (boolean | null);
+export type GetClientExecutionsData = {
+    clientId?: (string | null);
     limit?: number;
     skip?: number;
 };
 
-export type PlatformsListPlatformsResponse = (PlatformsPublic);
+export type GetClientExecutionsResponse = (Array<ClientExecutionPublic>);
 
-export type PlatformsCreatePlatformData = {
-    requestBody: PlatformCreate;
+export type GetClientExecutionLogsEndpointData = {
+    executionId: number;
 };
 
-export type PlatformsCreatePlatformResponse = (PlatformPublic);
+export type GetClientExecutionLogsEndpointResponse = (Array<ClientExecutionLogPublic>);
 
-export type PlatformsGetPlatformData = {
-    platformId: number;
+export type DeleteClientExecutionEndpointData = {
+    executionId: number;
 };
 
-export type PlatformsGetPlatformResponse = (PlatformPublic);
-
-export type PlatformsUpdatePlatformData = {
-    platformId: number;
-    requestBody: PlatformUpdate;
-};
-
-export type PlatformsUpdatePlatformResponse = (PlatformPublic);
-
-export type PlatformsDeletePlatformData = {
-    platformId: number;
-};
-
-export type PlatformsDeletePlatformResponse = (void);
+export type DeleteClientExecutionEndpointResponse = (DeleteClientExecutionResponse);
 
 export type RolesListRolesResponse = (Array<RolePublic>);
 
@@ -682,40 +681,6 @@ export type RolesDeleteRoleData = {
 };
 
 export type RolesDeleteRoleResponse = (void);
-
-export type ShopsListShopsData = {
-    isActive?: (boolean | null);
-    limit?: number;
-    platformId?: (number | null);
-    skip?: number;
-};
-
-export type ShopsListShopsResponse = (ShopsPublic);
-
-export type ShopsCreateShopData = {
-    requestBody: ShopCreate;
-};
-
-export type ShopsCreateShopResponse = (ShopPublic);
-
-export type ShopsGetShopData = {
-    shopId: number;
-};
-
-export type ShopsGetShopResponse = (ShopPublic);
-
-export type ShopsUpdateShopData = {
-    requestBody: ShopUpdate;
-    shopId: number;
-};
-
-export type ShopsUpdateShopResponse = (ShopPublic);
-
-export type ShopsDeleteShopData = {
-    shopId: number;
-};
-
-export type ShopsDeleteShopResponse = (void);
 
 export type TerminalTokensListTokensData = {
     limit?: number;
@@ -759,9 +724,7 @@ export type TerminalTokensVerifyTokenData = {
     requestBody: TerminalTokenVerifyIn;
 };
 
-export type TerminalTokensVerifyTokenResponse = ({
-    [key: string]: unknown;
-});
+export type TerminalTokensVerifyTokenResponse = (TerminalTokenVerifyResponse);
 
 export type UsersListUsersResponse = (Array<UserWithRoleOut>);
 
@@ -772,7 +735,7 @@ export type UsersCreateUserData = {
 export type UsersCreateUserResponse = (UserWithRoleOut);
 
 export type UsersUpdateUserData = {
-    requestBody: UserUpdateIn;
+    requestBody: UserUpdate;
     userId: number;
 };
 
@@ -790,6 +753,125 @@ export type UsersAssignRoleData = {
 };
 
 export type UsersAssignRoleResponse = (AssignRoleSuccess);
+
+export type WinrobotGetAppsData = {
+    name?: string;
+    page?: number;
+    size?: number;
+    ydAccountId: number;
+};
+
+export type WinrobotGetAppsResponse = (WinrobotAppsResponse);
+
+export type WinrobotGetSharedAppsData = {
+    name?: string;
+    page?: number;
+    size?: number;
+    ydAccountId: number;
+};
+
+export type WinrobotGetSharedAppsResponse = (WinrobotAppsResponse);
+
+export type WinrobotGetRecycleAppsData = {
+    name?: string;
+    page?: number;
+    size?: number;
+    ydAccountId: number;
+};
+
+export type WinrobotGetRecycleAppsResponse = (WinrobotAppsResponse);
+
+export type WinrobotGetAppsWithTokenData = {
+    requestBody: WinrobotAppsWithTokenIn;
+};
+
+export type WinrobotGetAppsWithTokenResponse = (WinrobotAppsResponse);
+
+export type WinrobotMigrateAppData = {
+    requestBody: WinrobotMigrateIn;
+};
+
+export type WinrobotMigrateAppResponse = (WinrobotImportResult);
+
+export type WinrobotImportShareAppData = {
+    requestBody: WinrobotImportShareIn;
+};
+
+export type WinrobotImportShareAppResponse = (WinrobotImportResult);
+
+export type WinrobotUploadAppData = {
+    formData: Body_winrobot_upload_app;
+};
+
+export type WinrobotUploadAppResponse = (WinrobotImportResult);
+
+export type WorkQueuesListItemsData = {
+    limit?: number;
+    queueId?: (number | null);
+    skip?: number;
+    status?: (string | null);
+};
+
+export type WorkQueuesListItemsResponse = (Array<WorkQueueItemPublic>);
+
+export type WorkQueuesCreateItemData = {
+    requestBody: WorkQueueItemCreate;
+};
+
+export type WorkQueuesCreateItemResponse = (WorkQueueItemPublic);
+
+export type WorkQueuesBatchCreateItemsData = {
+    requestBody: WorkQueueItemBatchCreate;
+};
+
+export type WorkQueuesBatchCreateItemsResponse = (WorkQueueItemBatchCreateResponse);
+
+export type WorkQueuesDeleteItemData = {
+    itemId: number;
+};
+
+export type WorkQueuesDeleteItemResponse = (void);
+
+export type WorkQueuesClaimItemData = {
+    itemId: number;
+    requestBody: WorkQueueItemClaim;
+};
+
+export type WorkQueuesClaimItemResponse = (WorkQueueActionResponse);
+
+export type WorkQueuesCompleteItemData = {
+    itemId: number;
+    requestBody: WorkQueueItemComplete;
+};
+
+export type WorkQueuesCompleteItemResponse = (WorkQueueActionResponse);
+
+export type WorkQueuesFailItemData = {
+    itemId: number;
+    requestBody: WorkQueueItemFail;
+};
+
+export type WorkQueuesFailItemResponse = (WorkQueueActionResponse);
+
+export type WorkQueuesHoldItemData = {
+    itemId: number;
+    requestBody: WorkQueueItemHold;
+};
+
+export type WorkQueuesHoldItemResponse = (WorkQueueActionResponse);
+
+export type WorkQueuesReenqueueItemData = {
+    itemId: number;
+    requestBody: WorkQueueItemReenqueue;
+};
+
+export type WorkQueuesReenqueueItemResponse = (WorkQueueActionResponse);
+
+export type WorkQueuesPopItemData = {
+    requestBody: WorkQueueItemClaim;
+};
+
+export type WorkQueuesPopItemResponse = (WorkQueueItemPublic);
 
 export type WorkQueuesListQueuesResponse = (Array<WorkQueuePublic>);
 
@@ -822,89 +904,19 @@ export type WorkQueuesPauseQueueData = {
     queueId: number;
 };
 
-export type WorkQueuesPauseQueueResponse = (unknown);
+export type WorkQueuesPauseQueueResponse = (WorkQueueActionResponse);
 
 export type WorkQueuesResumeQueueData = {
     queueId: number;
 };
 
-export type WorkQueuesResumeQueueResponse = (unknown);
+export type WorkQueuesResumeQueueResponse = (WorkQueueActionResponse);
 
 export type WorkQueuesClearQueueData = {
     queueId: number;
 };
 
-export type WorkQueuesClearQueueResponse = (unknown);
-
-export type WorkQueuesListItemsData = {
-    limit?: number;
-    queueId?: (number | null);
-    skip?: number;
-    status?: (string | null);
-};
-
-export type WorkQueuesListItemsResponse = (Array<WorkQueueItemPublic>);
-
-export type WorkQueuesCreateItemData = {
-    requestBody: WorkQueueItemCreate;
-};
-
-export type WorkQueuesCreateItemResponse = (WorkQueueItemPublic);
-
-export type WorkQueuesBatchCreateItemsData = {
-    requestBody: WorkQueueItemBatchCreate;
-};
-
-export type WorkQueuesBatchCreateItemsResponse = ({
-    [key: string]: unknown;
-});
-
-export type WorkQueuesDeleteItemData = {
-    itemId: number;
-};
-
-export type WorkQueuesDeleteItemResponse = (void);
-
-export type WorkQueuesClaimItemData = {
-    itemId: number;
-    requestBody: WorkQueueItemClaim;
-};
-
-export type WorkQueuesClaimItemResponse = (unknown);
-
-export type WorkQueuesCompleteItemData = {
-    itemId: number;
-    requestBody: WorkQueueItemComplete;
-};
-
-export type WorkQueuesCompleteItemResponse = (unknown);
-
-export type WorkQueuesFailItemData = {
-    itemId: number;
-    requestBody: WorkQueueItemFail;
-};
-
-export type WorkQueuesFailItemResponse = (unknown);
-
-export type WorkQueuesHoldItemData = {
-    itemId: number;
-    requestBody: WorkQueueItemHold;
-};
-
-export type WorkQueuesHoldItemResponse = (unknown);
-
-export type WorkQueuesReenqueueItemData = {
-    itemId: number;
-    requestBody: WorkQueueItemReenqueue;
-};
-
-export type WorkQueuesReenqueueItemResponse = (unknown);
-
-export type WorkQueuesPopItemData = {
-    requestBody: WorkQueueItemClaim;
-};
-
-export type WorkQueuesPopItemResponse = (unknown);
+export type WorkQueuesClearQueueResponse = (WorkQueueActionResponse);
 
 export type YdAccountsListAccountsData = {
     limit?: number;

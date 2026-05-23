@@ -225,18 +225,25 @@ async def delete_user(session: AsyncSession, user_id: int) -> Message:
 
 
 async def assign_role(
-    session: AsyncSession, user_id: int, role_id: int,
+    session: AsyncSession, user_id: int, role_id: int | None,
 ) -> dict:
     u = await session.get(User, user_id)
     if not u:
         raise HTTPException(status_code=404, detail="用户不存在")
-    role = await session.get(Role, role_id)
-    if not role:
-        raise HTTPException(status_code=400, detail="角色不存在")
     result = await session.execute(
         select(UserProfile).where(UserProfile.user_id == user_id)
     )
     profile = result.scalars().first()
+    if role_id is None:
+        if profile:
+            profile.role_id = None
+            session.add(profile)
+            await session.commit()
+        return {"success": True}
+
+    role = await session.get(Role, role_id)
+    if not role:
+        raise HTTPException(status_code=400, detail="角色不存在")
     if not profile:
         profile = UserProfile(user_id=user_id, role_id=role_id)
         session.add(profile)
@@ -251,7 +258,7 @@ async def assign_role(
 
 async def _get_user_permissions(user: User, session: AsyncSession) -> dict:
     from app.roles.models import FEATURE_PERMISSIONS
-    if user.is_superuser or user.is_staff:
+    if user.is_superuser:
         return {k: True for k in FEATURE_PERMISSIONS}
     result = await session.execute(
         select(UserProfile).where(UserProfile.user_id == user.id)
@@ -267,8 +274,6 @@ async def _get_user_permissions(user: User, session: AsyncSession) -> dict:
 async def _get_user_role_name(user: User, session: AsyncSession) -> str | None:
     if user.is_superuser:
         return "超级管理员"
-    if user.is_staff:
-        return "管理员"
     result = await session.execute(
         select(UserProfile).where(UserProfile.user_id == user.id)
     )

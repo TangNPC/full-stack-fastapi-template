@@ -1,7 +1,7 @@
 from sqlalchemy import MetaData
 from sqlalchemy.ext.asyncio import AsyncSession as SAAsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
-from sqlmodel import Session, create_engine
+from sqlmodel import Session, SQLModel, create_engine, select
 
 from app.core.config import settings
 
@@ -18,8 +18,8 @@ metadata = MetaData(naming_convention=POSTGRES_INDEXES_NAMING_CONVENTION)
 engine = create_engine(
     str(settings.DATABASE_URL),
     pool_pre_ping=True,
-    pool_size=20,
-    max_overflow=40,
+    pool_size=settings.DB_POOL_SIZE,
+    max_overflow=settings.DB_MAX_OVERFLOW,
 )
 
 # Async engine (for async routes)
@@ -46,3 +46,47 @@ def get_session():
 async def get_async_session():
     async with AsyncSessionLocal() as session:
         yield session
+
+
+def init_db(session: Session) -> None:
+    from app.auth.models import User
+    from app.core import security
+    from app.roles.models import FEATURE_PERMISSIONS, Role, UserProfile
+
+    SQLModel.metadata.create_all(engine)
+
+    role = session.exec(select(Role).where(Role.name == "管理员")).first()
+    if not role:
+        role = Role(
+            name="管理员",
+            description="系统默认管理员角色，拥有所有功能权限",
+            is_system=True,
+            permissions={key: True for key in FEATURE_PERMISSIONS},
+        )
+        session.add(role)
+        session.commit()
+        session.refresh(role)
+
+    user = session.exec(
+        select(User).where(User.username == settings.FIRST_SUPERUSER)
+    ).first()
+    if not user:
+        user = User(
+            username=settings.FIRST_SUPERUSER,
+            email="admin@xbot.local",
+            hashed_password=security.get_password_hash(
+                settings.FIRST_SUPERUSER_PASSWORD
+            ),
+            is_superuser=True,
+            is_staff=True,
+        )
+        session.add(user)
+        session.commit()
+        session.refresh(user)
+
+    profile = session.exec(
+        select(UserProfile).where(UserProfile.user_id == user.id)
+    ).first()
+    if not profile:
+        session.add(UserProfile(user_id=user.id, role_id=role.id))
+        session.commit()

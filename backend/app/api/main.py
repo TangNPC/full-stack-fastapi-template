@@ -6,6 +6,7 @@ from app.auth.users_router import router as users_router
 from app.dashboard.router import router as dashboard_router
 from app.roles.router import router as roles_router
 from app.terminals.router import router as terminals_router
+from app.api.routes.utils import router as utils_router
 from app.winrobot.router import router as winrobot_router
 from app.work_queues.router import router as work_queues_router
 from app.yd_accounts.router import router as yd_accounts_router
@@ -20,3 +21,4 @@ api_router.include_router(yd_accounts_router)
 api_router.include_router(work_queues_router)
 api_router.include_router(dashboard_router)
 api_router.include_router(winrobot_router)
+api_router.include_router(utils_router)

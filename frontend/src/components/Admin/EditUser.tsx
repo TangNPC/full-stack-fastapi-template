@@ -1,11 +1,16 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Pencil } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import { type RolePublic, type UserWithRoleOut, type UserUpdateIn, RolesService, UsersService } from "@/client"
+import {
+  RolesService,
+  UsersService,
+  type UserUpdate,
+  type UserWithRoleOut,
+} from "@/client"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -38,16 +43,14 @@ import {
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
 
-const formSchema = z
-  .object({
-    email: z.string().email({ message: "邮箱格式不正确" }),
-    username: z.string().min(1, "用户名不能为空"),
-    password: z.string().optional().or(z.literal("")),
-    is_superuser: z.boolean().optional(),
-    is_active: z.boolean().optional(),
-    is_staff: z.boolean().optional(),
-    role_id: z.string().optional(),
-  })
+const formSchema = z.object({
+  email: z.string().email({ message: "邮箱格式不正确" }),
+  username: z.string().min(1, "用户名不能为空"),
+  password: z.string().optional().or(z.literal("")),
+  is_active: z.boolean().optional(),
+  is_staff: z.boolean().optional(),
+  role_id: z.string(),
+})
 
 type FormData = z.infer<typeof formSchema>
 
@@ -60,10 +63,11 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
   const [isOpen, setIsOpen] = useState(false)
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
-  const { data: roles = [] } = useQuery<RolePublic[]>({
+  const { data: roles = [] } = useQuery({
     queryKey: ["roles"],
     queryFn: () => RolesService.listRoles(),
     enabled: isOpen,
+    staleTime: 5 * 60 * 1000,
   })
 
   const form = useForm<FormData>({
@@ -73,45 +77,53 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
     defaultValues: {
       email: user.email,
       username: user.username,
-      is_superuser: false,
-      is_staff: user.is_staff,
       is_active: user.is_active,
+      is_staff: user.is_staff,
       role_id: user.role_id ? String(user.role_id) : "__none__",
     },
   })
 
+  useEffect(() => {
+    if (!isOpen) return
+    form.reset({
+      email: user.email,
+      username: user.username,
+      password: "",
+      is_active: user.is_active,
+      is_staff: user.is_staff,
+      role_id: user.role_id ? String(user.role_id) : "__none__",
+    })
+  }, [form, isOpen, user])
+
   const mutation = useMutation({
     mutationFn: async (data: FormData) => {
-      const submitData: UserUpdateIn = {
+      const submitData: UserUpdate = {
         email: data.email,
         username: data.username,
         is_active: data.is_active,
-        is_superuser: data.is_superuser,
         is_staff: data.is_staff,
       }
       if (data.password) {
         submitData.password = data.password
       }
 
-      const updatedUser = await UsersService.updateUser({
-        userId: user.id,
-        requestBody: submitData,
-      })
+      await UsersService.updateUser({ userId: user.id, requestBody: submitData })
 
-      const nextRoleId = data.role_id && data.role_id !== "__none__" ? Number(data.role_id) : null
-      if (nextRoleId && nextRoleId !== user.role_id) {
+      const nextRoleId =
+        data.role_id && data.role_id !== "__none__" ? Number(data.role_id) : null
+
+      if (nextRoleId !== user.role_id) {
         await UsersService.assignRole({
           userId: user.id,
           requestBody: { role_id: nextRoleId },
         })
       }
-
-      return updatedUser
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       showSuccessToast("用户更新成功")
       setIsOpen(false)
       onSuccess()
+      await queryClient.invalidateQueries({ queryKey: ["users"] })
     },
     onError: handleError.bind(showErrorToast),
     onSettled: () => {
@@ -119,7 +131,9 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
     },
   })
 
-  const onSubmit = (data: FormData) => mutation.mutate(data)
+  const onSubmit = (data: FormData) => {
+    mutation.mutate(data)
+  }
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -143,7 +157,9 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                 name="username"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>用户名 <span className="text-destructive">*</span></FormLabel>
+                    <FormLabel>
+                      用户名 <span className="text-destructive">*</span>
+                    </FormLabel>
                     <FormControl>
                       <Input placeholder="用户名" type="text" {...field} required />
                     </FormControl>
@@ -156,7 +172,9 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                 name="email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>邮箱 <span className="text-destructive">*</span></FormLabel>
+                    <FormLabel>
+                      邮箱 <span className="text-destructive">*</span>
+                    </FormLabel>
                     <FormControl>
                       <Input placeholder="邮箱" type="email" {...field} required />
                     </FormControl>
@@ -171,7 +189,12 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                   <FormItem>
                     <FormLabel>新密码</FormLabel>
                     <FormControl>
-                      <Input placeholder="留空则不修改" type="password" {...field} />
+                      <Input
+                        placeholder="留空则不修改"
+                        type="password"
+                        autoComplete="new-password"
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -185,12 +208,12 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                     <FormLabel>角色</FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
-                        <SelectTrigger>
+                        <SelectTrigger className="w-full">
                           <SelectValue placeholder="选择角色" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="__none__">不设置角色</SelectItem>
+                        <SelectItem value="__none__">未分配角色</SelectItem>
                         {roles.map((role) => (
                           <SelectItem key={role.id} value={String(role.id)}>
                             {role.name}
@@ -204,23 +227,14 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
               />
               <FormField
                 control={form.control}
-                name="is_superuser"
-                render={({ field }) => (
-                  <FormItem className="flex items-center gap-3 space-y-0">
-                    <FormControl>
-                      <Checkbox checked={field.value} onCheckedChange={field.onChange} />
-                    </FormControl>
-                    <FormLabel className="font-normal">超级管理员</FormLabel>
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
                 name="is_active"
                 render={({ field }) => (
                   <FormItem className="flex items-center gap-3 space-y-0">
                     <FormControl>
-                      <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                      <Checkbox
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
                     </FormControl>
                     <FormLabel className="font-normal">启用账号</FormLabel>
                   </FormItem>

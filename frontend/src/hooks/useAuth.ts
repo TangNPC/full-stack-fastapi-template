@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 
 import {
-  type LoginIn,
   type AuthGetProfileResponse,
-  type UserCreate,
   AuthService,
+  type LoginIn,
+  type UserCreate,
 } from "@/client"
 import { handleError } from "@/utils"
 import useCustomToast from "./useCustomToast"
@@ -23,6 +23,7 @@ const useAuth = () => {
     queryKey: ["currentUser"],
     queryFn: AuthService.getProfile,
     enabled: isLoggedIn(),
+    retry: false,
   })
 
   const signUpMutation = useMutation({

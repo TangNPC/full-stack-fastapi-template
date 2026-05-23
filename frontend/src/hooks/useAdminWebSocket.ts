@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from "react"
+import { useCallback, useEffect, useRef } from "react"
 
 type MessageHandler = (data: any) => void
 
@@ -15,15 +15,15 @@ export function useAdminWebSocket() {
     const apiBase = import.meta.env.VITE_API_URL || ""
     let wsUrl: string
     if (apiBase) {
-      // Derive WS URL from VITE_API_URL (e.g. http://localhost:8000 → ws://localhost:8000/ws)
+      // Derive WS URL from VITE_API_URL (e.g. http://localhost:8000 → ws://localhost:8000/api/v1/ws)
       const url = new URL(apiBase)
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
-      url.pathname = "/ws"
+      url.pathname = "/api/v1/ws"
       wsUrl = url.toString()
     } else {
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
       const host = window.location.host
-      wsUrl = `${protocol}//${host}/ws`
+      wsUrl = `${protocol}//${host}/api/v1/ws`
     }
 
     const prev = wsRef.current
@@ -37,11 +37,13 @@ export function useAdminWebSocket() {
     wsRef.current = ws
 
     ws.onopen = () => {
-      ws.send(JSON.stringify({
-        type: "ADMIN_REGISTER",
-        clientId: `admin-${Date.now()}`,
-        payload: token ? { token } : {},
-      }))
+      ws.send(
+        JSON.stringify({
+          type: "ADMIN_REGISTER",
+          clientId: `admin-${Date.now()}`,
+          payload: token ? { token } : {},
+        }),
+      )
     }
 
     ws.onmessage = (e) => {

@@ -56,6 +56,8 @@ class Settings(BaseSettings):
 
     # Database
     DATABASE_URL: str = ""
+    DB_POOL_SIZE: int = 5
+    DB_MAX_OVERFLOW: int = 10
 
     # Superuser
     FIRST_SUPERUSER: str = "admin"
@@ -66,7 +68,7 @@ class Settings(BaseSettings):
 
     # Fastify internal URL (for kicking clients)
     FASTIFY_INTERNAL_URL: str = "http://127.0.0.1:18081"
-    WINROBOT_SSL_VERIFY: bool = False
+    WINROBOT_SSL_VERIFY: bool = True
 
     @field_validator("APP_TIMEZONE")
     @classmethod

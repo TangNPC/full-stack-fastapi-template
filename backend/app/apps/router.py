@@ -1,17 +1,22 @@
-from fastapi import APIRouter, HTTPException, Query
+from typing import Annotated
 
-from app.api.deps import AsyncSessionDep, CurrentUserAsync
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from app.api.deps import AsyncSessionDep, CurrentUserAsync, has_permission
 from app.apps import service
 from app.apps.dependencies import AppById
 from app.apps.exceptions import AppNotFound
 from app.apps.schemas import AppCreate, AppPublic, AppUpdate
 
 router = APIRouter(prefix="/apps", tags=["apps"])
+AppsPermission = Annotated[object, Depends(has_permission("apps"))]
 
 
 @router.get("", response_model=list[AppPublic])
 async def list_apps(
     session: AsyncSessionDep,
+    _: AppsPermission,
+    current_user: CurrentUserAsync,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
     is_active: bool | None = None,
@@ -27,7 +32,12 @@ async def list_apps(
 
 
 @router.get("/{app_id}", response_model=AppPublic)
-async def get_app(app: AppById, session: AsyncSessionDep):
+async def get_app(
+    app: AppById,
+    session: AsyncSessionDep,
+    _: AppsPermission,
+    current_user: CurrentUserAsync,
+):
     return await service._to_public(app, session)
 
 
@@ -35,6 +45,7 @@ async def get_app(app: AppById, session: AsyncSessionDep):
 async def create_app(
     data: AppCreate,
     session: AsyncSessionDep,
+    _: AppsPermission,
     current_user: CurrentUserAsync,
 ):
     return await service.create_app(session, data, current_user.id)
@@ -45,6 +56,8 @@ async def update_app(
     app_id: int,
     data: AppUpdate,
     session: AsyncSessionDep,
+    _: AppsPermission,
+    current_user: CurrentUserAsync,
 ):
     try:
         return await service.update_app(session, app_id, data)
@@ -53,7 +66,12 @@ async def update_app(
 
 
 @router.delete("/{app_id}", status_code=204)
-async def delete_app(app_id: int, session: AsyncSessionDep):
+async def delete_app(
+    app_id: int,
+    session: AsyncSessionDep,
+    _: AppsPermission,
+    current_user: CurrentUserAsync,
+):
     try:
         await service.delete_app(session, app_id)
     except AppNotFound:
@@ -61,7 +79,12 @@ async def delete_app(app_id: int, session: AsyncSessionDep):
 
 
 @router.post("/{app_id}/toggle_active", response_model=AppPublic)
-async def toggle_active(app_id: int, session: AsyncSessionDep):
+async def toggle_active(
+    app_id: int,
+    session: AsyncSessionDep,
+    _: AppsPermission,
+    current_user: CurrentUserAsync,
+):
     try:
         return await service.toggle_active(session, app_id)
     except AppNotFound:

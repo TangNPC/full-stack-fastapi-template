@@ -1,12 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { useState } from "react"
-import { Plus, Pencil, Trash2, ShieldAlert, ChevronDown } from "lucide-react"
+import { ChevronDown, Pencil, Plus, ShieldAlert, Trash2 } from "lucide-react"
+import { useEffect, useState } from "react"
 
-import { type RolePublic, type RoleCreate, type RoleUpdate, RolesService } from "@/client"
+import {
+  type RoleCreate,
+  type RolePublic,
+  RolesService,
+  type RoleUpdate,
+} from "@/client"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { LoadingButton } from "@/components/ui/loading-button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -18,18 +32,10 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { LoadingButton } from "@/components/ui/loading-button"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
 import useCustomToast from "@/hooks/useCustomToast"
+import { requirePermission } from "@/lib/route-permissions"
 
 const FEATURE_LABELS: Record<string, string> = {
   dashboard: "首页",
@@ -45,23 +51,27 @@ const FEATURE_LABELS: Record<string, string> = {
 
 const PERMISSION_GROUPS = [
   { key: "overview", label: "概览", children: ["dashboard"] },
-  { key: "yd_business", label: "影刀业务", children: ["yd_accounts", "apps", "remote", "work_queue"] },
-  { key: "system", label: "系统管理", children: ["user_management", "role_management"] },
-  { key: "account_group", label: "账户设置", children: ["account", "settings"] },
+  {
+    key: "yd_business",
+    label: "影刀业务",
+    children: ["yd_accounts", "apps", "remote", "work_queue"],
+  },
+  {
+    key: "system",
+    label: "系统管理",
+    children: ["user_management", "role_management"],
+  },
+  {
+    key: "account_group",
+    label: "账户设置",
+    children: ["account", "settings"],
+  },
 ]
 
 export const Route = createFileRoute("/_layout/roles")({
   component: Roles,
   beforeLoad: async () => {
-    try {
-      const { AuthService } = await import("@/client")
-      const profile = await AuthService.getProfile()
-      if (!profile.permissions?.role_management) {
-        throw new Error("no permission")
-      }
-    } catch {
-      throw new Error("unauthorized")
-    }
+    await requirePermission("role_management")
   },
   head: () => ({ meta: [{ title: "角色管理 - XbotProject" }] }),
 })
@@ -89,8 +99,19 @@ function RoleForm({
   const isEdit = !!role
   const canChangeName = !role?.is_system
 
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    setName(role?.name || "")
+    setDescription(role?.description || "")
+    setPermissions((role?.permissions as Record<string, boolean>) || {})
+    setCollapsedGroups(new Set(PERMISSION_GROUPS.map((g) => g.key)))
+  }, [open, role])
+
   const createMutation = useMutation({
-    mutationFn: (data: RoleCreate) => RolesService.createRole({ requestBody: data }),
+    mutationFn: (data: RoleCreate) =>
+      RolesService.createRole({ requestBody: data }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["roles"] })
       onOpenChange(false)
@@ -132,7 +153,9 @@ function RoleForm({
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={!canChangeName}
-              placeholder={canChangeName ? "例如：运营人员" : "系统角色不可改名"}
+              placeholder={
+                canChangeName ? "例如：运营人员" : "系统角色不可改名"
+              }
             />
           </div>
           <div className="grid gap-2">
@@ -177,7 +200,13 @@ function RoleForm({
                       </button>
                       <label className="flex items-center gap-2 text-sm font-medium cursor-pointer flex-1">
                         <Checkbox
-                          checked={allChecked ? true : someChecked ? "indeterminate" : false}
+                          checked={
+                            allChecked
+                              ? true
+                              : someChecked
+                                ? "indeterminate"
+                                : false
+                          }
                           onCheckedChange={(v) => {
                             const checked = !!v
                             setPermissions((p) => {
@@ -222,7 +251,11 @@ function RoleForm({
           </div>
         </div>
         <DialogFooter>
-          <LoadingButton onClick={handleSave} loading={isPending} disabled={!name.trim()}>
+          <LoadingButton
+            onClick={handleSave}
+            loading={isPending}
+            disabled={!name.trim()}
+          >
             保存
           </LoadingButton>
         </DialogFooter>
@@ -311,7 +344,9 @@ function Roles() {
                 </div>
               </div>
               {role.description && (
-                <p className="text-sm text-muted-foreground">{role.description}</p>
+                <p className="text-sm text-muted-foreground">
+                  {role.description}
+                </p>
               )}
             </CardHeader>
             <CardContent>
@@ -350,19 +385,25 @@ function Roles() {
         role={editingRole}
       />
 
-      <AlertDialog open={!!deleteTarget} onOpenChange={() => setDeleteTarget(null)}>
+      <AlertDialog
+        open={!!deleteTarget}
+        onOpenChange={() => setDeleteTarget(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
             <AlertDialogDescription>
-              确定要删除角色 "{deleteTarget?.name}" 吗？已分配此角色的用户将失去对应权限。
+              确定要删除角色 "{deleteTarget?.name}"
+              吗？已分配此角色的用户将失去对应权限。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive hover:bg-destructive/90"
-              onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
+              onClick={() =>
+                deleteTarget && deleteMutation.mutate(deleteTarget.id)
+              }
             >
               删除
             </AlertDialogAction>

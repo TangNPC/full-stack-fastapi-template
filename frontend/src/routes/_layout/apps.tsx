@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { useEffect, useRef, useState } from "react"
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -16,10 +15,9 @@ import {
   Search,
   User,
 } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 
-import { YdAccountsService } from "@/client"
-import type { WinrobotApp } from "@/lib/winrobot-api"
-import { winrobotApi } from "@/lib/winrobot-api"
+import { type WinrobotApp, WinrobotService, YdAccountsService } from "@/client"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -58,6 +56,7 @@ import {
 } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import useCustomToast from "@/hooks/useCustomToast"
+import { requirePermission } from "@/lib/route-permissions"
 
 interface YdAccountOption {
   id: number
@@ -67,6 +66,9 @@ interface YdAccountOption {
 
 export const Route = createFileRoute("/_layout/apps")({
   component: Apps,
+  beforeLoad: async () => {
+    await requirePermission("apps")
+  },
   head: () => ({ meta: [{ title: "应用管理 - XbotProject" }] }),
 })
 
@@ -74,13 +76,14 @@ function Apps() {
   const toast = useCustomToast()
 
   // --- YDAccount selector ---
-  const [selectedYdAccount, setSelectedYdAccount] = useState<YdAccountOption | null>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("selectedYdAccount")
-      return saved ? JSON.parse(saved) : null
-    }
-    return null
-  })
+  const [selectedYdAccount, setSelectedYdAccount] =
+    useState<YdAccountOption | null>(() => {
+      if (typeof window !== "undefined") {
+        const saved = localStorage.getItem("selectedYdAccount")
+        return saved ? JSON.parse(saved) : null
+      }
+      return null
+    })
 
   const { data: ydAccountsData } = useQuery({
     queryKey: ["yd-accounts"],
@@ -112,7 +115,7 @@ function Apps() {
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [debouncedSearch])
+  }, [])
 
   // --- Dialog state ---
   const [migrateDialogOpen, setMigrateDialogOpen] = useState(false)
@@ -121,11 +124,15 @@ function Apps() {
   const [targetYdAccount, setTargetYdAccount] = useState<number | null>(null)
 
   const [batchMigrateOpen, setBatchMigrateOpen] = useState(false)
-  const [batchMigrateTarget, setBatchMigrateTarget] = useState<number | null>(null)
+  const [batchMigrateTarget, setBatchMigrateTarget] = useState<number | null>(
+    null,
+  )
 
   const [uploadOpen, setUploadOpen] = useState(false)
   const [uploadFile, setUploadFile] = useState<File | null>(null)
-  const [uploadTargetAccount, setUploadTargetAccount] = useState<number | null>(null)
+  const [uploadTargetAccount, setUploadTargetAccount] = useState<number | null>(
+    null,
+  )
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [importShareOpen, setImportShareOpen] = useState(false)
@@ -154,12 +161,27 @@ function Apps() {
     queryFn: async () => {
       if (!selectedYdAccount) return { results: [], count: 0 }
       if (isSharedTab) {
-        return winrobotApi.getSharedApps(selectedYdAccount.id, currentPage, pageSize, debouncedSearch)
+        return WinrobotService.getSharedApps({
+          ydAccountId: selectedYdAccount.id,
+          page: currentPage,
+          size: pageSize,
+          name: debouncedSearch,
+        })
       }
       if (isRecycleTab) {
-        return winrobotApi.getRecycleApps(selectedYdAccount.id, currentPage, pageSize, debouncedSearch)
+        return WinrobotService.getRecycleApps({
+          ydAccountId: selectedYdAccount.id,
+          page: currentPage,
+          size: pageSize,
+          name: debouncedSearch,
+        })
       }
-      return winrobotApi.getApps(selectedYdAccount.id, currentPage, pageSize, debouncedSearch)
+      return WinrobotService.getApps({
+        ydAccountId: selectedYdAccount.id,
+        page: currentPage,
+        size: pageSize,
+        name: debouncedSearch,
+      })
     },
     enabled: !!selectedYdAccount,
     staleTime: 5 * 60 * 1000,
@@ -185,7 +207,7 @@ function Apps() {
       target_yd_account_id: number
       app_id: string
       app_name: string
-    }) => winrobotApi.migrateApp(data),
+    }) => WinrobotService.migrateApp({ requestBody: data }),
     onSuccess: () => {
       toast.showSuccessToast("应用迁移成功")
       setMigrateDialogOpen(false)
@@ -202,11 +224,13 @@ function Apps() {
         const app = apps.find((a) => a.app_id === appId)
         if (app) {
           try {
-            await winrobotApi.migrateApp({
-              source_yd_account_id: selectedYdAccount!.id,
-              target_yd_account_id: data.target_yd_account_id,
-              app_id: appId,
-              app_name: app.name,
+            await WinrobotService.migrateApp({
+              requestBody: {
+                source_yd_account_id: selectedYdAccount!.id,
+                target_yd_account_id: data.target_yd_account_id,
+                app_id: appId,
+                app_name: app.name,
+              },
             })
             success++
           } catch {
@@ -217,17 +241,30 @@ function Apps() {
       return { success, failed }
     },
     onSuccess: (results) => {
-      toast.showSuccessToast(`批量迁移完成: 成功 ${results.success} 个, 失败 ${results.failed} 个`)
+      toast.showSuccessToast(
+        `批量迁移完成: 成功 ${results.success} 个, 失败 ${results.failed} 个`,
+      )
       setBatchMigrateOpen(false)
       setSelectedApps([])
       setFetchTrigger((p) => p + 1)
     },
-    onError: (err: Error) => toast.showErrorToast(err.message || "批量迁移失败"),
+    onError: (err: Error) =>
+      toast.showErrorToast(err.message || "批量迁移失败"),
   })
 
   const uploadMutation = useMutation({
-    mutationFn: (data: { file: File; yd_account_id: number; app_name?: string }) =>
-      winrobotApi.uploadApp(data),
+    mutationFn: (data: {
+      file: File
+      yd_account_id: number
+      app_name?: string
+    }) =>
+      WinrobotService.uploadApp({
+        formData: {
+          file: data.file,
+          yd_account_id: data.yd_account_id,
+          app_name: data.app_name || "",
+        },
+      }),
     onSuccess: () => {
       toast.showSuccessToast("应用上传成功")
       setUploadOpen(false)
@@ -244,8 +281,8 @@ function Apps() {
       share_url: string
       password?: string
       app_name?: string
-    }) => winrobotApi.importShareApp(data),
-    onSuccess: (res: any) => {
+    }) => WinrobotService.importShareApp({ requestBody: data }),
+    onSuccess: (res) => {
       toast.showSuccessToast(`导入成功: ${res?.app_name || "应用"}`)
       setImportShareOpen(false)
       setImportShareUrl("")
@@ -289,18 +326,25 @@ function Apps() {
   }
 
   const handleSelectOne = (appId: string, checked: boolean) => {
-    setSelectedApps((prev) => (checked ? [...prev, appId] : prev.filter((id) => id !== appId)))
+    setSelectedApps((prev) =>
+      checked ? [...prev, appId] : prev.filter((id) => id !== appId),
+    )
   }
 
-  const tabTitle = activeTab === "my" ? "我的应用" : activeTab === "shared" ? "已获应用" : "回收站"
+  const tabTitle =
+    activeTab === "my"
+      ? "我的应用"
+      : activeTab === "shared"
+        ? "已获应用"
+        : "回收站"
   const emptyMessage = !selectedYdAccount
     ? "请先选择影刀用户获取列表"
     : apps.length === 0
-      ? (activeTab === "my"
-          ? "该用户暂无应用"
-          : activeTab === "shared"
-            ? "该用户暂无已获应用"
-            : "回收站为空")
+      ? activeTab === "my"
+        ? "该用户暂无应用"
+        : activeTab === "shared"
+          ? "该用户暂无已获应用"
+          : "回收站为空"
       : ""
 
   return (
@@ -371,14 +415,20 @@ function Apps() {
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="h-9 gap-1 max-w-[200px]">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 gap-1 max-w-[200px]"
+              >
                 <User className="h-4 w-4 shrink-0" />
                 {selectedYdAccount ? (
                   <span className="truncate">
                     {selectedYdAccount.name} ({selectedYdAccount.username})
                   </span>
                 ) : (
-                  <span className="text-muted-foreground truncate">选择影刀用户</span>
+                  <span className="text-muted-foreground truncate">
+                    选择影刀用户
+                  </span>
                 )}
                 <ChevronDown className="h-3 w-3 ml-1 shrink-0" />
               </Button>
@@ -412,7 +462,9 @@ function Apps() {
             onClick={handleRefresh}
             disabled={!selectedYdAccount || isLoading}
           >
-            <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
+            <RefreshCw
+              className={`mr-2 h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
+            />
             刷新应用
           </Button>
           <form
@@ -435,114 +487,119 @@ function Apps() {
 
       {/* 应用表格 */}
       <Table>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="w-10">
-                <Checkbox
-                  checked={selectedApps.length === apps.length && apps.length > 0}
-                  onCheckedChange={handleSelectAll}
-                />
-              </TableHead>
-              <TableHead>应用</TableHead>
-              <TableHead className="hidden md:table-cell">uuid</TableHead>
-              <TableHead className="hidden sm:table-cell">版本</TableHead>
-              <TableHead>状态</TableHead>
-              <TableHead className="hidden lg:table-cell">更新时间</TableHead>
-              <TableHead className="w-20">操作</TableHead>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="w-10">
+              <Checkbox
+                checked={selectedApps.length === apps.length && apps.length > 0}
+                onCheckedChange={handleSelectAll}
+              />
+            </TableHead>
+            <TableHead>应用</TableHead>
+            <TableHead className="hidden md:table-cell">uuid</TableHead>
+            <TableHead className="hidden sm:table-cell">版本</TableHead>
+            <TableHead>状态</TableHead>
+            <TableHead className="hidden lg:table-cell">更新时间</TableHead>
+            <TableHead className="w-20">操作</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {isLoading ? (
+            <TableRow>
+              <TableCell colSpan={7} className="h-24 text-center">
+                <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading ? (
-              <TableRow>
-                <TableCell colSpan={7} className="h-24 text-center">
-                  <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
+          ) : emptyMessage ? (
+            <TableRow>
+              <TableCell
+                colSpan={7}
+                className="h-24 text-center text-muted-foreground"
+              >
+                {emptyMessage}
+              </TableCell>
+            </TableRow>
+          ) : (
+            apps.map((app) => (
+              <TableRow
+                key={app.app_id}
+                data-state={
+                  selectedApps.includes(app.app_id) ? "selected" : undefined
+                }
+              >
+                <TableCell>
+                  <Checkbox
+                    checked={selectedApps.includes(app.app_id)}
+                    onCheckedChange={(checked) =>
+                      handleSelectOne(app.app_id, checked as boolean)
+                    }
+                  />
                 </TableCell>
-              </TableRow>
-            ) : emptyMessage ? (
-              <TableRow>
-                <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
-                  {emptyMessage}
-                </TableCell>
-              </TableRow>
-            ) : (
-              apps.map((app) => (
-                <TableRow
-                  key={app.app_id}
-                  data-state={selectedApps.includes(app.app_id) ? "selected" : undefined}
-                >
-                  <TableCell>
-                    <Checkbox
-                      checked={selectedApps.includes(app.app_id)}
-                      onCheckedChange={(checked) =>
-                        handleSelectOne(app.app_id, checked as boolean)
-                      }
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      {app.icon ? (
-                        <img
-                          src={app.icon}
-                          alt={`${app.name} icon`}
-                          className="h-7 w-7 rounded object-contain bg-muted shrink-0"
-                        />
-                      ) : (
-                        <div className="h-7 w-7 rounded bg-muted flex items-center justify-center text-xs font-medium text-muted-foreground shrink-0">
-                          {app.name?.charAt(0) || "?"}
-                        </div>
-                      )}
-                      <span className="truncate">{app.name}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell font-mono text-xs text-muted-foreground">
-                    {app.app_id}
-                  </TableCell>
-                  <TableCell className="hidden sm:table-cell">
-                    <Badge variant="outline" className="text-xs">
-                      v{app.current_version}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    {app.version_status === "p" ? (
-                      <Badge variant="default" className="bg-green-500 text-xs">
-                        发布
-                      </Badge>
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    {app.icon ? (
+                      <img
+                        src={app.icon}
+                        alt={`${app.name} icon`}
+                        className="h-7 w-7 rounded object-contain bg-muted shrink-0"
+                      />
                     ) : (
-                      <Badge variant="secondary" className="text-xs">
-                        本地
-                      </Badge>
+                      <div className="h-7 w-7 rounded bg-muted flex items-center justify-center text-xs font-medium text-muted-foreground shrink-0">
+                        {app.name?.charAt(0) || "?"}
+                      </div>
                     )}
-                  </TableCell>
-                  <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
-                    {app.update_time || "-"}
-                  </TableCell>
-                  <TableCell>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-7 w-7">
-                          <MoreHorizontal className="h-3.5 w-3.5" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          onClick={() => {
-                            setMigratingApp(app)
-                            setMigrateAppName(app.name)
-                            setTargetYdAccount(null)
-                            setMigrateDialogOpen(true)
-                          }}
-                        >
-                          <ArrowLeftRight className="mr-2 h-4 w-4" />
-                          迁移
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+                    <span className="truncate">{app.name}</span>
+                  </div>
+                </TableCell>
+                <TableCell className="hidden md:table-cell font-mono text-xs text-muted-foreground">
+                  {app.app_id}
+                </TableCell>
+                <TableCell className="hidden sm:table-cell">
+                  <Badge variant="outline" className="text-xs">
+                    v{app.current_version}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  {app.version_status === "p" ? (
+                    <Badge variant="default" className="bg-green-500 text-xs">
+                      发布
+                    </Badge>
+                  ) : (
+                    <Badge variant="secondary" className="text-xs">
+                      本地
+                    </Badge>
+                  )}
+                </TableCell>
+                <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
+                  {app.update_time || "-"}
+                </TableCell>
+                <TableCell>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-7 w-7">
+                        <MoreHorizontal className="h-3.5 w-3.5" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setMigratingApp(app)
+                          setMigrateAppName(app.name)
+                          setTargetYdAccount(null)
+                          setMigrateDialogOpen(true)
+                        }}
+                      >
+                        <ArrowLeftRight className="mr-2 h-4 w-4" />
+                        迁移
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
+              </TableRow>
+            ))
+          )}
+        </TableBody>
+      </Table>
 
       {/* 分页 */}
       {selectedYdAccount && totalCount > 0 ? (
@@ -577,7 +634,11 @@ function Apps() {
             </div>
             {selectedApps.length > 0 && (
               <div className="text-sm text-muted-foreground">
-                已选 <span className="font-medium text-foreground">{selectedApps.length}</span> 项
+                已选{" "}
+                <span className="font-medium text-foreground">
+                  {selectedApps.length}
+                </span>{" "}
+                项
               </div>
             )}
           </div>
@@ -648,14 +709,14 @@ function Apps() {
         </div>
       ) : (
         <div className="flex items-center justify-between p-4 border-t text-sm text-muted-foreground">
-          <span>
-            {!selectedYdAccount
-              ? "请选择影刀用户"
-              : emptyMessage}
-          </span>
+          <span>{!selectedYdAccount ? "请选择影刀用户" : emptyMessage}</span>
           {selectedApps.length > 0 && (
             <span>
-              已选 <span className="font-medium text-foreground">{selectedApps.length}</span> 项
+              已选{" "}
+              <span className="font-medium text-foreground">
+                {selectedApps.length}
+              </span>{" "}
+              项
             </span>
           )}
         </div>
@@ -692,7 +753,9 @@ function Apps() {
                   >
                     <div>
                       <div className="font-medium text-sm">{yd.name}</div>
-                      <div className="text-xs text-muted-foreground">{yd.username}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {yd.username}
+                      </div>
                     </div>
                     {targetYdAccount === yd.id && (
                       <div className="w-4 h-4 rounded-full bg-primary" />
@@ -754,7 +817,9 @@ function Apps() {
                     >
                       <div>
                         <div className="font-medium text-sm">{yd.name}</div>
-                        <div className="text-xs text-muted-foreground">{yd.username}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {yd.username}
+                        </div>
                       </div>
                       {batchMigrateTarget === yd.id && (
                         <div className="w-4 h-4 rounded-full bg-primary" />
@@ -776,7 +841,9 @@ function Apps() {
               disabled={!batchMigrateTarget || batchMigrateMutation.isPending}
               onClick={() => {
                 if (batchMigrateTarget) {
-                  batchMigrateMutation.mutate({ target_yd_account_id: batchMigrateTarget })
+                  batchMigrateMutation.mutate({
+                    target_yd_account_id: batchMigrateTarget,
+                  })
                 }
               }}
             >
@@ -812,7 +879,9 @@ function Apps() {
               >
                 <Package className="h-10 w-10 mx-auto text-muted-foreground mb-2" />
                 <p className="text-sm font-medium">选择文件</p>
-                <p className="text-xs text-muted-foreground">支持 .bot 或 .zip 格式的应用包</p>
+                <p className="text-xs text-muted-foreground">
+                  支持 .bot 或 .zip 格式的应用包
+                </p>
               </div>
               {uploadFile && (
                 <p className="text-xs text-muted-foreground text-center">
@@ -833,7 +902,9 @@ function Apps() {
                   >
                     <div>
                       <div className="font-medium text-sm">{yd.name}</div>
-                      <div className="text-xs text-muted-foreground">{yd.username}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {yd.username}
+                      </div>
                     </div>
                     {uploadTargetAccount === yd.id && (
                       <div className="w-4 h-4 rounded-full bg-primary" />
@@ -852,7 +923,9 @@ function Apps() {
               取消
             </Button>
             <Button
-              disabled={!uploadFile || !uploadTargetAccount || uploadMutation.isPending}
+              disabled={
+                !uploadFile || !uploadTargetAccount || uploadMutation.isPending
+              }
               onClick={() => {
                 if (uploadFile && uploadTargetAccount) {
                   uploadMutation.mutate({
@@ -897,7 +970,9 @@ function Apps() {
                 onChange={(e) => setImportShareUrl(e.target.value)}
                 autoComplete="off"
               />
-              <p className="text-xs text-muted-foreground">从影刀客户端复制应用分享链接</p>
+              <p className="text-xs text-muted-foreground">
+                从影刀客户端复制应用分享链接
+              </p>
             </div>
             <div className="grid gap-2">
               <Label>分享密码</Label>

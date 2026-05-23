@@ -1,6 +1,8 @@
-from fastapi import APIRouter
+from typing import Annotated
 
-from app.api.deps import AsyncSessionDep, CurrentUserAsync
+from fastapi import APIRouter, Depends
+
+from app.api.deps import AsyncSessionDep, CurrentUserAsync, has_permission
 from app.auth import service
 from app.auth.schemas import (
     UserCreate, UserPublic, ChangePasswordIn,
@@ -8,6 +10,7 @@ from app.auth.schemas import (
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+AccountPermission = Annotated[object, Depends(has_permission("account"))]
 
 
 @router.post("/register", response_model=UserPublic)
@@ -35,6 +38,7 @@ async def get_profile(
 @router.patch("/profile", response_model=UserPublic)
 async def update_profile(
     current_user: CurrentUserAsync, session: AsyncSessionDep,
+    _: AccountPermission,
     username: str | None = None, email: str | None = None,
     first_name: str | None = None, last_name: str | None = None,
 ):
@@ -48,6 +52,7 @@ async def update_profile(
 @router.post("/change-password", response_model=Message)
 async def change_password(
     current_user: CurrentUserAsync, session: AsyncSessionDep,
+    _: AccountPermission,
     data: ChangePasswordIn,
 ):
     return await service.change_password(current_user, session, data)
@@ -63,5 +68,6 @@ async def get_permissions(
 @router.delete("/profile", response_model=Message)
 async def delete_profile(
     current_user: CurrentUserAsync, session: AsyncSessionDep,
+    _: AccountPermission,
 ):
     return await service.delete_profile(current_user, session)

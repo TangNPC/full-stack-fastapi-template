@@ -50,9 +50,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import useCustomToast from "@/hooks/useCustomToast"
+import { requirePermission } from "@/lib/route-permissions"
 
 export const Route = createFileRoute("/_layout/yd-accounts")({
   component: YdAccounts,
+  beforeLoad: async () => {
+    await requirePermission("yd_accounts")
+  },
   head: () => ({ meta: [{ title: "账号管理 - XbotProject" }] }),
 })
 

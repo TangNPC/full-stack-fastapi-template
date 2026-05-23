@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import { type AuthUpdateProfileData, AuthService } from "@/client"
+import { AuthService, type AuthUpdateProfileData } from "@/client"
 import { Button } from "@/components/ui/button"
 import {
   Form,
@@ -85,10 +85,7 @@ const UserInformation = () => {
         </p>
       </div>
       <Form {...form}>
-        <form
-          onSubmit={form.handleSubmit(onSubmit)}
-          className="grid gap-5 sm:grid-cols-2"
-        >
+        <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5 sm:grid-cols-2">
           <FormField
             control={form.control}
             name="first_name"
@@ -106,7 +103,7 @@ const UserInformation = () => {
                   <FormLabel>名</FormLabel>
                   <p
                     className={cn(
-                      "rounded-md border bg-muted/30 px-3 py-2.5 truncate max-w-sm",
+                      "max-w-sm truncate rounded-md border bg-muted/30 px-3 py-2.5",
                       !field.value && "text-muted-foreground",
                     )}
                   >
@@ -133,7 +130,7 @@ const UserInformation = () => {
                   <FormLabel>姓</FormLabel>
                   <p
                     className={cn(
-                      "rounded-md border bg-muted/30 px-3 py-2.5 truncate max-w-sm",
+                      "max-w-sm truncate rounded-md border bg-muted/30 px-3 py-2.5",
                       !field.value && "text-muted-foreground",
                     )}
                   >
@@ -158,7 +155,9 @@ const UserInformation = () => {
               ) : (
                 <FormItem className="sm:col-span-2">
                   <FormLabel>邮箱</FormLabel>
-                  <p className="rounded-md border bg-muted/30 px-3 py-2.5 truncate max-w-md">{field.value}</p>
+                  <p className="max-w-md truncate rounded-md border bg-muted/30 px-3 py-2.5">
+                    {field.value}
+                  </p>
                 </FormItem>
               )
             }

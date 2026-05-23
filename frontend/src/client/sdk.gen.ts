@@ -3,7 +3,7 @@
 import type { CancelablePromise } from './core/CancelablePromise';
 import { OpenAPI } from './core/OpenAPI';
 import { request as __request } from './core/request';
-import type { AppsListAppsData, AppsListAppsResponse, AppsCreateAppData, AppsCreateAppResponse, AppsGetAppData, AppsGetAppResponse, AppsUpdateAppData, AppsUpdateAppResponse, AppsDeleteAppData, AppsDeleteAppResponse, AppsRunAppData, AppsRunAppResponse, AppsToggleActiveData, AppsToggleActiveResponse, AuthRegisterData, AuthRegisterResponse, AuthLoginData, AuthLoginResponse, AuthRefreshTokenData, AuthRefreshTokenResponse, AuthGetProfileResponse, AuthUpdateProfileData, AuthUpdateProfileResponse, AuthDeleteProfileResponse, AuthChangePasswordData, AuthChangePasswordResponse, AuthGetPermissionsResponse, DashboardGetDashboardResponse, GetTerminalsResponse, GetLogsData, GetLogsResponse, DispatchCommandData, DispatchCommandResponse, KickByTokenData, KickByTokenResponse, ExecutionsListExecutionsData, ExecutionsListExecutionsResponse, ExecutionsGetExecutionData, ExecutionsGetExecutionResponse, ExecutionsGetExecutionLogsData, ExecutionsGetExecutionLogsResponse, PlatformsListPlatformsData, PlatformsListPlatformsResponse, PlatformsCreatePlatformData, PlatformsCreatePlatformResponse, PlatformsGetPlatformData, PlatformsGetPlatformResponse, PlatformsUpdatePlatformData, PlatformsUpdatePlatformResponse, PlatformsDeletePlatformData, PlatformsDeletePlatformResponse, RolesListRolesResponse, RolesCreateRoleData, RolesCreateRoleResponse, RolesGetRoleData, RolesGetRoleResponse, RolesUpdateRoleData, RolesUpdateRoleResponse, RolesDeleteRoleData, RolesDeleteRoleResponse, ShopsListShopsData, ShopsListShopsResponse, ShopsCreateShopData, ShopsCreateShopResponse, ShopsGetShopData, ShopsGetShopResponse, ShopsUpdateShopData, ShopsUpdateShopResponse, ShopsDeleteShopData, ShopsDeleteShopResponse, TerminalTokensListTokensData, TerminalTokensListTokensResponse, TerminalTokensCreateTokenData, TerminalTokensCreateTokenResponse, TerminalTokensGetTokenData, TerminalTokensGetTokenResponse, TerminalTokensUpdateTokenData, TerminalTokensUpdateTokenResponse, TerminalTokensDeleteTokenData, TerminalTokensDeleteTokenResponse, TerminalTokensUnbindTokenData, TerminalTokensUnbindTokenResponse, TerminalTokensVerifyTokenData, TerminalTokensVerifyTokenResponse, UsersListUsersResponse, UsersCreateUserData, UsersCreateUserResponse, UsersUpdateUserData, UsersUpdateUserResponse, UsersDeleteUserData, UsersDeleteUserResponse, UsersAssignRoleData, UsersAssignRoleResponse, WorkQueuesListQueuesResponse, WorkQueuesCreateQueueData, WorkQueuesCreateQueueResponse, WorkQueuesGetQueueData, WorkQueuesGetQueueResponse, WorkQueuesUpdateQueueData, WorkQueuesUpdateQueueResponse, WorkQueuesDeleteQueueData, WorkQueuesDeleteQueueResponse, WorkQueuesPauseQueueData, WorkQueuesPauseQueueResponse, WorkQueuesResumeQueueData, WorkQueuesResumeQueueResponse, WorkQueuesClearQueueData, WorkQueuesClearQueueResponse, WorkQueuesListItemsData, WorkQueuesListItemsResponse, WorkQueuesCreateItemData, WorkQueuesCreateItemResponse, WorkQueuesBatchCreateItemsData, WorkQueuesBatchCreateItemsResponse, WorkQueuesDeleteItemData, WorkQueuesDeleteItemResponse, WorkQueuesClaimItemData, WorkQueuesClaimItemResponse, WorkQueuesCompleteItemData, WorkQueuesCompleteItemResponse, WorkQueuesFailItemData, WorkQueuesFailItemResponse, WorkQueuesHoldItemData, WorkQueuesHoldItemResponse, WorkQueuesReenqueueItemData, WorkQueuesReenqueueItemResponse, WorkQueuesPopItemData, WorkQueuesPopItemResponse, YdAccountsListAccountsData, YdAccountsListAccountsResponse, YdAccountsCreateAccountData, YdAccountsCreateAccountResponse, YdAccountsGetAccountData, YdAccountsGetAccountResponse, YdAccountsUpdateAccountData, YdAccountsUpdateAccountResponse, YdAccountsDeleteAccountData, YdAccountsDeleteAccountResponse, YdAccountsConnectAccountData, YdAccountsConnectAccountResponse, YdAccountsDisconnectAccountData, YdAccountsDisconnectAccountResponse, YdAccountsSetDefaultAccountData, YdAccountsSetDefaultAccountResponse } from './types.gen';
+import type { AppsListAppsData, AppsListAppsResponse, AppsCreateAppData, AppsCreateAppResponse, AppsGetAppData, AppsGetAppResponse, AppsUpdateAppData, AppsUpdateAppResponse, AppsDeleteAppData, AppsDeleteAppResponse, AppsToggleActiveData, AppsToggleActiveResponse, AuthRegisterData, AuthRegisterResponse, AuthLoginData, AuthLoginResponse, AuthRefreshTokenData, AuthRefreshTokenResponse, AuthGetProfileResponse, AuthUpdateProfileData, AuthUpdateProfileResponse, AuthDeleteProfileResponse, AuthChangePasswordData, AuthChangePasswordResponse, AuthGetPermissionsResponse, DashboardGetDashboardResponse, GetTerminalsResponse, GetLogsData, GetLogsResponse, DispatchCommandData, DispatchCommandResponse2, KickByTokenData, KickByTokenResponse2, GetClientExecutionsData, GetClientExecutionsResponse, GetClientExecutionLogsEndpointData, GetClientExecutionLogsEndpointResponse, DeleteClientExecutionEndpointData, DeleteClientExecutionEndpointResponse, RolesListRolesResponse, RolesCreateRoleData, RolesCreateRoleResponse, RolesGetRoleData, RolesGetRoleResponse, RolesUpdateRoleData, RolesUpdateRoleResponse, RolesDeleteRoleData, RolesDeleteRoleResponse, TerminalTokensListTokensData, TerminalTokensListTokensResponse, TerminalTokensCreateTokenData, TerminalTokensCreateTokenResponse, TerminalTokensGetTokenData, TerminalTokensGetTokenResponse, TerminalTokensUpdateTokenData, TerminalTokensUpdateTokenResponse, TerminalTokensDeleteTokenData, TerminalTokensDeleteTokenResponse, TerminalTokensUnbindTokenData, TerminalTokensUnbindTokenResponse, TerminalTokensVerifyTokenData, TerminalTokensVerifyTokenResponse, UsersListUsersResponse, UsersCreateUserData, UsersCreateUserResponse, UsersUpdateUserData, UsersUpdateUserResponse, UsersDeleteUserData, UsersDeleteUserResponse, UsersAssignRoleData, UsersAssignRoleResponse, WinrobotGetAppsData, WinrobotGetAppsResponse, WinrobotGetSharedAppsData, WinrobotGetSharedAppsResponse, WinrobotGetRecycleAppsData, WinrobotGetRecycleAppsResponse, WinrobotGetAppsWithTokenData, WinrobotGetAppsWithTokenResponse, WinrobotMigrateAppData, WinrobotMigrateAppResponse, WinrobotImportShareAppData, WinrobotImportShareAppResponse, WinrobotUploadAppData, WinrobotUploadAppResponse, WorkQueuesListItemsData, WorkQueuesListItemsResponse, WorkQueuesCreateItemData, WorkQueuesCreateItemResponse, WorkQueuesBatchCreateItemsData, WorkQueuesBatchCreateItemsResponse, WorkQueuesDeleteItemData, WorkQueuesDeleteItemResponse, WorkQueuesClaimItemData, WorkQueuesClaimItemResponse, WorkQueuesCompleteItemData, WorkQueuesCompleteItemResponse, WorkQueuesFailItemData, WorkQueuesFailItemResponse, WorkQueuesHoldItemData, WorkQueuesHoldItemResponse, WorkQueuesReenqueueItemData, WorkQueuesReenqueueItemResponse, WorkQueuesPopItemData, WorkQueuesPopItemResponse, WorkQueuesListQueuesResponse, WorkQueuesCreateQueueData, WorkQueuesCreateQueueResponse, WorkQueuesGetQueueData, WorkQueuesGetQueueResponse, WorkQueuesUpdateQueueData, WorkQueuesUpdateQueueResponse, WorkQueuesDeleteQueueData, WorkQueuesDeleteQueueResponse, WorkQueuesPauseQueueData, WorkQueuesPauseQueueResponse, WorkQueuesResumeQueueData, WorkQueuesResumeQueueResponse, WorkQueuesClearQueueData, WorkQueuesClearQueueResponse, YdAccountsListAccountsData, YdAccountsListAccountsResponse, YdAccountsCreateAccountData, YdAccountsCreateAccountResponse, YdAccountsGetAccountData, YdAccountsGetAccountResponse, YdAccountsUpdateAccountData, YdAccountsUpdateAccountResponse, YdAccountsDeleteAccountData, YdAccountsDeleteAccountResponse, YdAccountsConnectAccountData, YdAccountsConnectAccountResponse, YdAccountsDisconnectAccountData, YdAccountsDisconnectAccountResponse, YdAccountsSetDefaultAccountData, YdAccountsSetDefaultAccountResponse } from './types.gen';
 
 export class AppsService {
     /**
@@ -105,26 +105,6 @@ export class AppsService {
         return __request(OpenAPI, {
             method: 'DELETE',
             url: '/api/v1/apps/{app_id}',
-            path: {
-                app_id: data.appId
-            },
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Run App
-     * @param data The data for the request.
-     * @param data.appId
-     * @returns unknown Successful Response
-     * @throws ApiError
-     */
-    public static runApp(data: AppsRunAppData): CancelablePromise<AppsRunAppResponse> {
-        return __request(OpenAPI, {
-            method: 'POST',
-            url: '/api/v1/apps/{app_id}/run',
             path: {
                 app_id: data.appId
             },
@@ -314,13 +294,13 @@ export class DefaultService {
     /**
      * Get Terminals
      * List all online terminal clients.
-     * @returns unknown Successful Response
+     * @returns TerminalClientInfo Successful Response
      * @throws ApiError
      */
     public static getTerminals(): CancelablePromise<GetTerminalsResponse> {
         return __request(OpenAPI, {
             method: 'GET',
-            url: '/v1/terminals'
+            url: '/api/v1/terminals'
         });
     }
     
@@ -329,13 +309,13 @@ export class DefaultService {
      * Get log buffer for a specific client.
      * @param data The data for the request.
      * @param data.clientId
-     * @returns unknown Successful Response
+     * @returns ClientLogsResponse Successful Response
      * @throws ApiError
      */
     public static getLogs(data: GetLogsData): CancelablePromise<GetLogsResponse> {
         return __request(OpenAPI, {
             method: 'GET',
-            url: '/v1/logs/{client_id}',
+            url: '/api/v1/logs/{client_id}',
             path: {
                 client_id: data.clientId
             },
@@ -350,13 +330,13 @@ export class DefaultService {
      * Dispatch a command to a terminal client.
      * @param data The data for the request.
      * @param data.requestBody
-     * @returns unknown Successful Response
+     * @returns DispatchCommandResponse Successful Response
      * @throws ApiError
      */
-    public static dispatchCommand(data: DispatchCommandData): CancelablePromise<DispatchCommandResponse> {
+    public static dispatchCommand(data: DispatchCommandData): CancelablePromise<DispatchCommandResponse2> {
         return __request(OpenAPI, {
             method: 'POST',
-            url: '/v1/remote/dispatch',
+            url: '/api/v1/remote/dispatch',
             body: data.requestBody,
             mediaType: 'application/json',
             errors: {
@@ -370,13 +350,13 @@ export class DefaultService {
      * Internal: kick all clients using a specific token.
      * @param data The data for the request.
      * @param data.requestBody
-     * @returns unknown Successful Response
+     * @returns KickByTokenResponse Successful Response
      * @throws ApiError
      */
-    public static kickByToken(data: KickByTokenData): CancelablePromise<KickByTokenResponse> {
+    public static kickByToken(data: KickByTokenData): CancelablePromise<KickByTokenResponse2> {
         return __request(OpenAPI, {
             method: 'POST',
-            url: '/v1/internal/kick-by-token',
+            url: '/api/v1/internal/kick-by-token',
             body: data.requestBody,
             mediaType: 'application/json',
             errors: {
@@ -384,30 +364,25 @@ export class DefaultService {
             }
         });
     }
-}
-
-export class ExecutionsService {
+    
     /**
-     * List Executions
+     * Get Client Executions
+     * List execution history for terminal clients.
      * @param data The data for the request.
+     * @param data.clientId
      * @param data.skip
      * @param data.limit
-     * @param data.appId
-     * @param data.shopId
-     * @param data.status
-     * @returns TaskExecutionPublic Successful Response
+     * @returns ClientExecutionPublic Successful Response
      * @throws ApiError
      */
-    public static listExecutions(data: ExecutionsListExecutionsData = {}): CancelablePromise<ExecutionsListExecutionsResponse> {
+    public static getClientExecutions(data: GetClientExecutionsData = {}): CancelablePromise<GetClientExecutionsResponse> {
         return __request(OpenAPI, {
             method: 'GET',
-            url: '/api/v1/executions',
+            url: '/api/v1/remote/executions',
             query: {
+                client_id: data.clientId,
                 skip: data.skip,
-                limit: data.limit,
-                app_id: data.appId,
-                shop_id: data.shopId,
-                status: data.status
+                limit: data.limit
             },
             errors: {
                 422: 'Validation Error'
@@ -416,16 +391,17 @@ export class ExecutionsService {
     }
     
     /**
-     * Get Execution
+     * Get Client Execution Logs Endpoint
+     * Get logs for a specific execution.
      * @param data The data for the request.
      * @param data.executionId
-     * @returns TaskExecutionPublic Successful Response
+     * @returns ClientExecutionLogPublic Successful Response
      * @throws ApiError
      */
-    public static getExecution(data: ExecutionsGetExecutionData): CancelablePromise<ExecutionsGetExecutionResponse> {
+    public static getClientExecutionLogsEndpoint(data: GetClientExecutionLogsEndpointData): CancelablePromise<GetClientExecutionLogsEndpointResponse> {
         return __request(OpenAPI, {
             method: 'GET',
-            url: '/api/v1/executions/{execution_id}',
+            url: '/api/v1/remote/executions/{execution_id}/logs',
             path: {
                 execution_id: data.executionId
             },
@@ -436,126 +412,18 @@ export class ExecutionsService {
     }
     
     /**
-     * Get Execution Logs
+     * Delete Client Execution Endpoint
      * @param data The data for the request.
      * @param data.executionId
-     * @returns TaskLogPublic Successful Response
+     * @returns DeleteClientExecutionResponse Successful Response
      * @throws ApiError
      */
-    public static getExecutionLogs(data: ExecutionsGetExecutionLogsData): CancelablePromise<ExecutionsGetExecutionLogsResponse> {
-        return __request(OpenAPI, {
-            method: 'GET',
-            url: '/api/v1/executions/{execution_id}/logs',
-            path: {
-                execution_id: data.executionId
-            },
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-}
-
-export class PlatformsService {
-    /**
-     * List Platforms
-     * @param data The data for the request.
-     * @param data.skip
-     * @param data.limit
-     * @param data.isActive
-     * @returns PlatformsPublic Successful Response
-     * @throws ApiError
-     */
-    public static listPlatforms(data: PlatformsListPlatformsData = {}): CancelablePromise<PlatformsListPlatformsResponse> {
-        return __request(OpenAPI, {
-            method: 'GET',
-            url: '/api/v1/platforms',
-            query: {
-                skip: data.skip,
-                limit: data.limit,
-                is_active: data.isActive
-            },
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Create Platform
-     * @param data The data for the request.
-     * @param data.requestBody
-     * @returns PlatformPublic Successful Response
-     * @throws ApiError
-     */
-    public static createPlatform(data: PlatformsCreatePlatformData): CancelablePromise<PlatformsCreatePlatformResponse> {
-        return __request(OpenAPI, {
-            method: 'POST',
-            url: '/api/v1/platforms',
-            body: data.requestBody,
-            mediaType: 'application/json',
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Get Platform
-     * @param data The data for the request.
-     * @param data.platformId
-     * @returns PlatformPublic Successful Response
-     * @throws ApiError
-     */
-    public static getPlatform(data: PlatformsGetPlatformData): CancelablePromise<PlatformsGetPlatformResponse> {
-        return __request(OpenAPI, {
-            method: 'GET',
-            url: '/api/v1/platforms/{platform_id}',
-            path: {
-                platform_id: data.platformId
-            },
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Update Platform
-     * @param data The data for the request.
-     * @param data.platformId
-     * @param data.requestBody
-     * @returns PlatformPublic Successful Response
-     * @throws ApiError
-     */
-    public static updatePlatform(data: PlatformsUpdatePlatformData): CancelablePromise<PlatformsUpdatePlatformResponse> {
-        return __request(OpenAPI, {
-            method: 'PUT',
-            url: '/api/v1/platforms/{platform_id}',
-            path: {
-                platform_id: data.platformId
-            },
-            body: data.requestBody,
-            mediaType: 'application/json',
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Delete Platform
-     * @param data The data for the request.
-     * @param data.platformId
-     * @returns void Successful Response
-     * @throws ApiError
-     */
-    public static deletePlatform(data: PlatformsDeletePlatformData): CancelablePromise<PlatformsDeletePlatformResponse> {
+    public static deleteClientExecutionEndpoint(data: DeleteClientExecutionEndpointData): CancelablePromise<DeleteClientExecutionEndpointResponse> {
         return __request(OpenAPI, {
             method: 'DELETE',
-            url: '/api/v1/platforms/{platform_id}',
+            url: '/api/v1/remote/executions/{execution_id}',
             path: {
-                platform_id: data.platformId
+                execution_id: data.executionId
             },
             errors: {
                 422: 'Validation Error'
@@ -652,116 +520,6 @@ export class RolesService {
             url: '/api/v1/roles/{role_id}',
             path: {
                 role_id: data.roleId
-            },
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-}
-
-export class ShopsService {
-    /**
-     * List Shops
-     * @param data The data for the request.
-     * @param data.skip
-     * @param data.limit
-     * @param data.platformId
-     * @param data.isActive
-     * @returns ShopsPublic Successful Response
-     * @throws ApiError
-     */
-    public static listShops(data: ShopsListShopsData = {}): CancelablePromise<ShopsListShopsResponse> {
-        return __request(OpenAPI, {
-            method: 'GET',
-            url: '/api/v1/shops',
-            query: {
-                skip: data.skip,
-                limit: data.limit,
-                platform_id: data.platformId,
-                is_active: data.isActive
-            },
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Create Shop
-     * @param data The data for the request.
-     * @param data.requestBody
-     * @returns ShopPublic Successful Response
-     * @throws ApiError
-     */
-    public static createShop(data: ShopsCreateShopData): CancelablePromise<ShopsCreateShopResponse> {
-        return __request(OpenAPI, {
-            method: 'POST',
-            url: '/api/v1/shops',
-            body: data.requestBody,
-            mediaType: 'application/json',
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Get Shop
-     * @param data The data for the request.
-     * @param data.shopId
-     * @returns ShopPublic Successful Response
-     * @throws ApiError
-     */
-    public static getShop(data: ShopsGetShopData): CancelablePromise<ShopsGetShopResponse> {
-        return __request(OpenAPI, {
-            method: 'GET',
-            url: '/api/v1/shops/{shop_id}',
-            path: {
-                shop_id: data.shopId
-            },
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Update Shop
-     * @param data The data for the request.
-     * @param data.shopId
-     * @param data.requestBody
-     * @returns ShopPublic Successful Response
-     * @throws ApiError
-     */
-    public static updateShop(data: ShopsUpdateShopData): CancelablePromise<ShopsUpdateShopResponse> {
-        return __request(OpenAPI, {
-            method: 'PUT',
-            url: '/api/v1/shops/{shop_id}',
-            path: {
-                shop_id: data.shopId
-            },
-            body: data.requestBody,
-            mediaType: 'application/json',
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Delete Shop
-     * @param data The data for the request.
-     * @param data.shopId
-     * @returns void Successful Response
-     * @throws ApiError
-     */
-    public static deleteShop(data: ShopsDeleteShopData): CancelablePromise<ShopsDeleteShopResponse> {
-        return __request(OpenAPI, {
-            method: 'DELETE',
-            url: '/api/v1/shops/{shop_id}',
-            path: {
-                shop_id: data.shopId
             },
             errors: {
                 422: 'Validation Error'
@@ -897,10 +655,9 @@ export class TerminalTokensService {
     
     /**
      * Verify Token
-     * Terminal client token verification endpoint
      * @param data The data for the request.
      * @param data.requestBody
-     * @returns unknown Successful Response
+     * @returns TerminalTokenVerifyResponse Successful Response
      * @throws ApiError
      */
     public static verifyToken(data: TerminalTokensVerifyTokenData): CancelablePromise<TerminalTokensVerifyTokenResponse> {
@@ -1015,7 +772,382 @@ export class UsersService {
     }
 }
 
+export class WinrobotService {
+    /**
+     * Get Apps
+     * @param data The data for the request.
+     * @param data.ydAccountId
+     * @param data.page
+     * @param data.size
+     * @param data.name
+     * @returns WinrobotAppsResponse Successful Response
+     * @throws ApiError
+     */
+    public static getApps(data: WinrobotGetAppsData): CancelablePromise<WinrobotGetAppsResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/winrobot/apps',
+            query: {
+                yd_account_id: data.ydAccountId,
+                page: data.page,
+                size: data.size,
+                name: data.name
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Get Shared Apps
+     * @param data The data for the request.
+     * @param data.ydAccountId
+     * @param data.page
+     * @param data.size
+     * @param data.name
+     * @returns WinrobotAppsResponse Successful Response
+     * @throws ApiError
+     */
+    public static getSharedApps(data: WinrobotGetSharedAppsData): CancelablePromise<WinrobotGetSharedAppsResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/winrobot/shared-apps',
+            query: {
+                yd_account_id: data.ydAccountId,
+                page: data.page,
+                size: data.size,
+                name: data.name
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Get Recycle Apps
+     * @param data The data for the request.
+     * @param data.ydAccountId
+     * @param data.page
+     * @param data.size
+     * @param data.name
+     * @returns WinrobotAppsResponse Successful Response
+     * @throws ApiError
+     */
+    public static getRecycleApps(data: WinrobotGetRecycleAppsData): CancelablePromise<WinrobotGetRecycleAppsResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/winrobot/recycle-apps',
+            query: {
+                yd_account_id: data.ydAccountId,
+                page: data.page,
+                size: data.size,
+                name: data.name
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Get Apps With Token
+     * 使用客户端提供的 token 获取影刀应用列表（用于远程下发指令时搜索应用）
+     * @param data The data for the request.
+     * @param data.requestBody
+     * @returns WinrobotAppsResponse Successful Response
+     * @throws ApiError
+     */
+    public static getAppsWithToken(data: WinrobotGetAppsWithTokenData): CancelablePromise<WinrobotGetAppsWithTokenResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/winrobot/apps-with-token',
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Migrate App
+     * @param data The data for the request.
+     * @param data.requestBody
+     * @returns WinrobotImportResult Successful Response
+     * @throws ApiError
+     */
+    public static migrateApp(data: WinrobotMigrateAppData): CancelablePromise<WinrobotMigrateAppResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/winrobot/migrate',
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Import Share App
+     * @param data The data for the request.
+     * @param data.requestBody
+     * @returns WinrobotImportResult Successful Response
+     * @throws ApiError
+     */
+    public static importShareApp(data: WinrobotImportShareAppData): CancelablePromise<WinrobotImportShareAppResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/winrobot/import-share',
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Upload App
+     * @param data The data for the request.
+     * @param data.formData
+     * @returns WinrobotImportResult Successful Response
+     * @throws ApiError
+     */
+    public static uploadApp(data: WinrobotUploadAppData): CancelablePromise<WinrobotUploadAppResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/winrobot/upload',
+            formData: data.formData,
+            mediaType: 'multipart/form-data',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+}
+
 export class WorkQueuesService {
+    /**
+     * List Items
+     * @param data The data for the request.
+     * @param data.queueId
+     * @param data.status
+     * @param data.skip
+     * @param data.limit
+     * @returns WorkQueueItemPublic Successful Response
+     * @throws ApiError
+     */
+    public static listItems(data: WorkQueuesListItemsData = {}): CancelablePromise<WorkQueuesListItemsResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/work-queues/items',
+            query: {
+                queue_id: data.queueId,
+                status: data.status,
+                skip: data.skip,
+                limit: data.limit
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Create Item
+     * @param data The data for the request.
+     * @param data.requestBody
+     * @returns WorkQueueItemPublic Successful Response
+     * @throws ApiError
+     */
+    public static createItem(data: WorkQueuesCreateItemData): CancelablePromise<WorkQueuesCreateItemResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/work-queues/items',
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Batch Create Items
+     * @param data The data for the request.
+     * @param data.requestBody
+     * @returns WorkQueueItemBatchCreateResponse Successful Response
+     * @throws ApiError
+     */
+    public static batchCreateItems(data: WorkQueuesBatchCreateItemsData): CancelablePromise<WorkQueuesBatchCreateItemsResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/work-queues/items/batch_create',
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Delete Item
+     * @param data The data for the request.
+     * @param data.itemId
+     * @returns void Successful Response
+     * @throws ApiError
+     */
+    public static deleteItem(data: WorkQueuesDeleteItemData): CancelablePromise<WorkQueuesDeleteItemResponse> {
+        return __request(OpenAPI, {
+            method: 'DELETE',
+            url: '/api/v1/work-queues/items/{item_id}',
+            path: {
+                item_id: data.itemId
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Claim Item
+     * @param data The data for the request.
+     * @param data.itemId
+     * @param data.requestBody
+     * @returns WorkQueueActionResponse Successful Response
+     * @throws ApiError
+     */
+    public static claimItem(data: WorkQueuesClaimItemData): CancelablePromise<WorkQueuesClaimItemResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/work-queues/items/{item_id}/claim',
+            path: {
+                item_id: data.itemId
+            },
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Complete Item
+     * @param data The data for the request.
+     * @param data.itemId
+     * @param data.requestBody
+     * @returns WorkQueueActionResponse Successful Response
+     * @throws ApiError
+     */
+    public static completeItem(data: WorkQueuesCompleteItemData): CancelablePromise<WorkQueuesCompleteItemResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/work-queues/items/{item_id}/complete',
+            path: {
+                item_id: data.itemId
+            },
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Fail Item
+     * @param data The data for the request.
+     * @param data.itemId
+     * @param data.requestBody
+     * @returns WorkQueueActionResponse Successful Response
+     * @throws ApiError
+     */
+    public static failItem(data: WorkQueuesFailItemData): CancelablePromise<WorkQueuesFailItemResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/work-queues/items/{item_id}/fail',
+            path: {
+                item_id: data.itemId
+            },
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Hold Item
+     * @param data The data for the request.
+     * @param data.itemId
+     * @param data.requestBody
+     * @returns WorkQueueActionResponse Successful Response
+     * @throws ApiError
+     */
+    public static holdItem(data: WorkQueuesHoldItemData): CancelablePromise<WorkQueuesHoldItemResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/work-queues/items/{item_id}/hold',
+            path: {
+                item_id: data.itemId
+            },
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Reenqueue Item
+     * @param data The data for the request.
+     * @param data.itemId
+     * @param data.requestBody
+     * @returns WorkQueueActionResponse Successful Response
+     * @throws ApiError
+     */
+    public static reenqueueItem(data: WorkQueuesReenqueueItemData): CancelablePromise<WorkQueuesReenqueueItemResponse> {
+        return __request(OpenAPI, {
+            method: 'PATCH',
+            url: '/api/v1/work-queues/items/{item_id}/reenqueue',
+            path: {
+                item_id: data.itemId
+            },
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Pop Item
+     * @param data The data for the request.
+     * @param data.requestBody
+     * @returns WorkQueueItemPublic Successful Response
+     * @throws ApiError
+     */
+    public static popItem(data: WorkQueuesPopItemData): CancelablePromise<WorkQueuesPopItemResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/work-queues/items/pop',
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
     /**
      * List Queues
      * @returns WorkQueuePublic Successful Response
@@ -1114,7 +1246,7 @@ export class WorkQueuesService {
      * Pause Queue
      * @param data The data for the request.
      * @param data.queueId
-     * @returns unknown Successful Response
+     * @returns WorkQueueActionResponse Successful Response
      * @throws ApiError
      */
     public static pauseQueue(data: WorkQueuesPauseQueueData): CancelablePromise<WorkQueuesPauseQueueResponse> {
@@ -1134,7 +1266,7 @@ export class WorkQueuesService {
      * Resume Queue
      * @param data The data for the request.
      * @param data.queueId
-     * @returns unknown Successful Response
+     * @returns WorkQueueActionResponse Successful Response
      * @throws ApiError
      */
     public static resumeQueue(data: WorkQueuesResumeQueueData): CancelablePromise<WorkQueuesResumeQueueResponse> {
@@ -1154,7 +1286,7 @@ export class WorkQueuesService {
      * Clear Queue
      * @param data The data for the request.
      * @param data.queueId
-     * @returns unknown Successful Response
+     * @returns WorkQueueActionResponse Successful Response
      * @throws ApiError
      */
     public static clearQueue(data: WorkQueuesClearQueueData): CancelablePromise<WorkQueuesClearQueueResponse> {
@@ -1164,225 +1296,6 @@ export class WorkQueuesService {
             path: {
                 queue_id: data.queueId
             },
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * List Items
-     * @param data The data for the request.
-     * @param data.queueId
-     * @param data.status
-     * @param data.skip
-     * @param data.limit
-     * @returns WorkQueueItemPublic Successful Response
-     * @throws ApiError
-     */
-    public static listItems(data: WorkQueuesListItemsData = {}): CancelablePromise<WorkQueuesListItemsResponse> {
-        return __request(OpenAPI, {
-            method: 'GET',
-            url: '/api/v1/work-queues/items',
-            query: {
-                queue_id: data.queueId,
-                status: data.status,
-                skip: data.skip,
-                limit: data.limit
-            },
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Create Item
-     * @param data The data for the request.
-     * @param data.requestBody
-     * @returns WorkQueueItemPublic Successful Response
-     * @throws ApiError
-     */
-    public static createItem(data: WorkQueuesCreateItemData): CancelablePromise<WorkQueuesCreateItemResponse> {
-        return __request(OpenAPI, {
-            method: 'POST',
-            url: '/api/v1/work-queues/items',
-            body: data.requestBody,
-            mediaType: 'application/json',
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Batch Create Items
-     * @param data The data for the request.
-     * @param data.requestBody
-     * @returns unknown Successful Response
-     * @throws ApiError
-     */
-    public static batchCreateItems(data: WorkQueuesBatchCreateItemsData): CancelablePromise<WorkQueuesBatchCreateItemsResponse> {
-        return __request(OpenAPI, {
-            method: 'POST',
-            url: '/api/v1/work-queues/items/batch_create',
-            body: data.requestBody,
-            mediaType: 'application/json',
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Delete Item
-     * @param data The data for the request.
-     * @param data.itemId
-     * @returns void Successful Response
-     * @throws ApiError
-     */
-    public static deleteItem(data: WorkQueuesDeleteItemData): CancelablePromise<WorkQueuesDeleteItemResponse> {
-        return __request(OpenAPI, {
-            method: 'DELETE',
-            url: '/api/v1/work-queues/items/{item_id}',
-            path: {
-                item_id: data.itemId
-            },
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Claim Item
-     * @param data The data for the request.
-     * @param data.itemId
-     * @param data.requestBody
-     * @returns unknown Successful Response
-     * @throws ApiError
-     */
-    public static claimItem(data: WorkQueuesClaimItemData): CancelablePromise<WorkQueuesClaimItemResponse> {
-        return __request(OpenAPI, {
-            method: 'POST',
-            url: '/api/v1/work-queues/items/{item_id}/claim',
-            path: {
-                item_id: data.itemId
-            },
-            body: data.requestBody,
-            mediaType: 'application/json',
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Complete Item
-     * @param data The data for the request.
-     * @param data.itemId
-     * @param data.requestBody
-     * @returns unknown Successful Response
-     * @throws ApiError
-     */
-    public static completeItem(data: WorkQueuesCompleteItemData): CancelablePromise<WorkQueuesCompleteItemResponse> {
-        return __request(OpenAPI, {
-            method: 'POST',
-            url: '/api/v1/work-queues/items/{item_id}/complete',
-            path: {
-                item_id: data.itemId
-            },
-            body: data.requestBody,
-            mediaType: 'application/json',
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Fail Item
-     * @param data The data for the request.
-     * @param data.itemId
-     * @param data.requestBody
-     * @returns unknown Successful Response
-     * @throws ApiError
-     */
-    public static failItem(data: WorkQueuesFailItemData): CancelablePromise<WorkQueuesFailItemResponse> {
-        return __request(OpenAPI, {
-            method: 'POST',
-            url: '/api/v1/work-queues/items/{item_id}/fail',
-            path: {
-                item_id: data.itemId
-            },
-            body: data.requestBody,
-            mediaType: 'application/json',
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Hold Item
-     * @param data The data for the request.
-     * @param data.itemId
-     * @param data.requestBody
-     * @returns unknown Successful Response
-     * @throws ApiError
-     */
-    public static holdItem(data: WorkQueuesHoldItemData): CancelablePromise<WorkQueuesHoldItemResponse> {
-        return __request(OpenAPI, {
-            method: 'POST',
-            url: '/api/v1/work-queues/items/{item_id}/hold',
-            path: {
-                item_id: data.itemId
-            },
-            body: data.requestBody,
-            mediaType: 'application/json',
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Reenqueue Item
-     * @param data The data for the request.
-     * @param data.itemId
-     * @param data.requestBody
-     * @returns unknown Successful Response
-     * @throws ApiError
-     */
-    public static reenqueueItem(data: WorkQueuesReenqueueItemData): CancelablePromise<WorkQueuesReenqueueItemResponse> {
-        return __request(OpenAPI, {
-            method: 'PATCH',
-            url: '/api/v1/work-queues/items/{item_id}/reenqueue',
-            path: {
-                item_id: data.itemId
-            },
-            body: data.requestBody,
-            mediaType: 'application/json',
-            errors: {
-                422: 'Validation Error'
-            }
-        });
-    }
-    
-    /**
-     * Pop Item
-     * Pop the next available item from any active queue.
-     * @param data The data for the request.
-     * @param data.requestBody
-     * @returns unknown Successful Response
-     * @throws ApiError
-     */
-    public static popItem(data: WorkQueuesPopItemData): CancelablePromise<WorkQueuesPopItemResponse> {
-        return __request(OpenAPI, {
-            method: 'POST',
-            url: '/api/v1/work-queues/items/pop',
-            body: data.requestBody,
-            mediaType: 'application/json',
             errors: {
                 422: 'Validation Error'
             }

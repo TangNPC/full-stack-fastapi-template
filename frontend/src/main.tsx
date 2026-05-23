@@ -13,6 +13,9 @@ import { Toaster } from "./components/ui/sonner"
 import "./index.css"
 import { routeTree } from "./routeTree.gen"
 
+const AUTH_REDIRECT_MESSAGE_KEY = "auth_redirect_message"
+const AUTH_REDIRECT_IN_PROGRESS_KEY = "auth_redirect_in_progress"
+
 OpenAPI.BASE = import.meta.env.VITE_API_URL
 OpenAPI.TOKEN = async () => {
   return localStorage.getItem("access_token") || ""
@@ -20,10 +23,29 @@ OpenAPI.TOKEN = async () => {
 
 const handleApiError = (error: Error) => {
   if (error instanceof ApiError && [401, 403].includes(error.status)) {
+    const hasAccessToken = localStorage.getItem("access_token") !== null
     localStorage.removeItem("access_token")
-    window.location.href = "/login"
+    if (
+      hasAccessToken &&
+      sessionStorage.getItem(AUTH_REDIRECT_IN_PROGRESS_KEY) !== "true"
+    ) {
+      sessionStorage.setItem(AUTH_REDIRECT_IN_PROGRESS_KEY, "true")
+      sessionStorage.setItem(
+        AUTH_REDIRECT_MESSAGE_KEY,
+        "登录已失效，请重新登录。",
+      )
+      window.location.href = "/login"
+    }
   }
 }
+
+const shouldRetryQuery = (failureCount: number, error: Error) => {
+  if (error instanceof ApiError && [401, 403].includes(error.status)) {
+    return false
+  }
+  return failureCount < 3
+}
+
 const queryClient = new QueryClient({
   queryCache: new QueryCache({
     onError: handleApiError,
@@ -31,6 +53,11 @@ const queryClient = new QueryClient({
   mutationCache: new MutationCache({
     onError: handleApiError,
   }),
+  defaultOptions: {
+    queries: {
+      retry: shouldRetryQuery,
+    },
+  },
 })
 
 const router = createRouter({ routeTree })

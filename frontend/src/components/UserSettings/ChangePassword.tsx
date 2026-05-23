@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import { type ChangePasswordIn, AuthService } from "@/client"
+import { AuthService, type ChangePasswordIn } from "@/client"
 import {
   Form,
   FormControl,
@@ -74,10 +74,7 @@ const ChangePassword = () => {
         </p>
       </div>
       <Form {...form}>
-        <form
-          onSubmit={form.handleSubmit(onSubmit)}
-          className="flex flex-col gap-4"
-        >
+        <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
           <FormField
             control={form.control}
             name="old_password"

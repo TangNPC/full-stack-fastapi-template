@@ -1,0 +1,46 @@
+import { redirect } from "@tanstack/react-router"
+
+import {
+  AuthService,
+  type AuthGetProfileResponse,
+} from "@/client"
+
+type PermissionKey = keyof NonNullable<AuthGetProfileResponse["permissions"]>
+
+const permissionRoutes: Array<{
+  key: PermissionKey
+  to: string
+}> = [
+  { key: "dashboard", to: "/" },
+  { key: "yd_accounts", to: "/yd-accounts" },
+  { key: "apps", to: "/apps" },
+  { key: "remote", to: "/remote" },
+  { key: "work_queue", to: "/work-queue" },
+  { key: "account", to: "/settings" },
+  { key: "user_management", to: "/admin" },
+  { key: "role_management", to: "/roles" },
+  { key: "settings", to: "/system-settings" },
+]
+
+function getFallbackRoute(profile: AuthGetProfileResponse) {
+  for (const route of permissionRoutes) {
+    if (profile.permissions?.[route.key]) {
+      return route.to
+    }
+  }
+  return "/login"
+}
+
+export async function requirePermission(permission: PermissionKey) {
+  let profile: AuthGetProfileResponse
+
+  try {
+    profile = await AuthService.getProfile()
+  } catch {
+    throw redirect({ to: "/login" })
+  }
+
+  if (!profile.permissions?.[permission]) {
+    throw redirect({ to: getFallbackRoute(profile) })
+  }
+}

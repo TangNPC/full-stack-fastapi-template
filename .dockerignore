@@ -1,0 +1,56 @@
+# Root-level Docker build context ignore rules.
+# The local build scripts use the repository root as the Docker context,
+# so this file is the one that actually affects build speed.
+
+# VCS / editor
+.git/
+.github/
+.vscode/
+.idea/
+
+# Local environment / secrets
+.env
+.env.*
+
+# Build artifacts / release packages
+release/
+backend/static/
+frontend/dist/
+dist/
+client/
+scripts/
+frontend/scripts/
+backend/tests/
+
+# Python caches / virtualenvs
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node / frontend caches
+node_modules/
+frontend/node_modules/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+playwright/.auth/
+
+# Temporary / backup files
+*.log
+*.bak
+*.tmp
+*.temp
+*.orig
+*.rej
+*.md
+
+# OS junk
+.DS_Store
+Thumbs.db

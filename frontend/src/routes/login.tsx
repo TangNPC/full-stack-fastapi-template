@@ -4,9 +4,10 @@ import {
   Link as RouterLink,
   redirect,
 } from "@tanstack/react-router"
+import { useEffect } from "react"
 import { useForm } from "react-hook-form"
+import { toast } from "sonner"
 import { z } from "zod"
-
 import type { LoginIn } from "@/client"
 import { AuthLayout } from "@/components/Common/AuthLayout"
 import {
@@ -21,6 +22,9 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
+
+const AUTH_REDIRECT_MESSAGE_KEY = "auth_redirect_message"
+const AUTH_REDIRECT_IN_PROGRESS_KEY = "auth_redirect_in_progress"
 
 const formSchema = z.object({
   username: z.string().min(1, { message: "Username is required" }),
@@ -61,6 +65,17 @@ function Login() {
       password: "",
     },
   })
+
+  useEffect(() => {
+    const message = sessionStorage.getItem(AUTH_REDIRECT_MESSAGE_KEY)
+    if (!message) return
+
+    toast.error("登录状态失效", {
+      description: message,
+    })
+    sessionStorage.removeItem(AUTH_REDIRECT_MESSAGE_KEY)
+    sessionStorage.removeItem(AUTH_REDIRECT_IN_PROGRESS_KEY)
+  }, [])
 
   const onSubmit = (data: FormData) => {
     if (loginMutation.isPending) return

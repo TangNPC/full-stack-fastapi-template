@@ -1,7 +1,12 @@
 # Stage 0, "build-stage", based on Bun, to build and compile the frontend
-FROM oven/bun:1 AS build-stage
+ARG BUN_IMAGE=docker.m.daocloud.io/oven/bun:1
+ARG NGINX_IMAGE=docker.m.daocloud.io/library/nginx:1
+FROM ${BUN_IMAGE} AS build-stage
 
 WORKDIR /app
+
+ARG BUN_REGISTRY=https://registry.npmmirror.com
+RUN printf 'registry=%s\n' "${BUN_REGISTRY}" > /root/.npmrc
 
 COPY package.json bun.lock /app/
 
@@ -18,7 +23,7 @@ RUN bun run build
 
 
 # Stage 1, based on Nginx, to have only the compiled app, ready for production with Nginx
-FROM nginx:1
+FROM ${NGINX_IMAGE}
 
 COPY --from=build-stage /app/frontend/dist/ /usr/share/nginx/html
 

@@ -1,5 +1,5 @@
-import { useState } from "react"
 import { createFileRoute } from "@tanstack/react-router"
+import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -7,9 +7,13 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import useCustomToast from "@/hooks/useCustomToast"
+import { requirePermission } from "@/lib/route-permissions"
 
 export const Route = createFileRoute("/_layout/system-settings")({
   component: SystemSettings,
+  beforeLoad: async () => {
+    await requirePermission("settings")
+  },
   head: () => ({ meta: [{ title: "系统设置 - XbotProject" }] }),
 })
 
@@ -18,10 +22,14 @@ function SystemSettings() {
   const [config, setConfig] = useState(() => {
     const saved = localStorage.getItem("xbot_remote_config")
     if (saved) {
-      try { return JSON.parse(saved) } catch { /* ignore */ }
+      try {
+        return JSON.parse(saved)
+      } catch {
+        /* ignore */
+      }
     }
     return {
-      serverUrl: "ws://localhost:18081/ws",
+      serverUrl: "ws://localhost:18081/api/v1/ws",
       reconnectDelay: 5,
       maxReconnectAttempts: 10,
       heartbeatInterval: 30,
@@ -39,9 +47,7 @@ function SystemSettings() {
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">系统设置</h1>
-        <p className="text-muted-foreground">
-          系统配置与全局参数管理
-        </p>
+        <p className="text-muted-foreground">系统配置与全局参数管理</p>
       </div>
 
       <Card>
@@ -54,8 +60,10 @@ function SystemSettings() {
             <Input
               id="serverUrl"
               value={config.serverUrl}
-              onChange={(e) => setConfig({ ...config, serverUrl: e.target.value })}
-              placeholder="ws://localhost:18081/ws"
+              onChange={(e) =>
+                setConfig({ ...config, serverUrl: e.target.value })
+              }
+              placeholder="ws://localhost:18081/api/v1/ws"
             />
           </div>
           <div className="grid grid-cols-3 gap-4">
@@ -66,7 +74,10 @@ function SystemSettings() {
                 type="number"
                 value={config.reconnectDelay}
                 onChange={(e) =>
-                  setConfig({ ...config, reconnectDelay: Number(e.target.value) })
+                  setConfig({
+                    ...config,
+                    reconnectDelay: Number(e.target.value),
+                  })
                 }
               />
             </div>
@@ -77,7 +88,10 @@ function SystemSettings() {
                 type="number"
                 value={config.maxReconnectAttempts}
                 onChange={(e) =>
-                  setConfig({ ...config, maxReconnectAttempts: Number(e.target.value) })
+                  setConfig({
+                    ...config,
+                    maxReconnectAttempts: Number(e.target.value),
+                  })
                 }
               />
             </div>
@@ -88,7 +102,10 @@ function SystemSettings() {
                 type="number"
                 value={config.heartbeatInterval}
                 onChange={(e) =>
-                  setConfig({ ...config, heartbeatInterval: Number(e.target.value) })
+                  setConfig({
+                    ...config,
+                    heartbeatInterval: Number(e.target.value),
+                  })
                 }
               />
             </div>

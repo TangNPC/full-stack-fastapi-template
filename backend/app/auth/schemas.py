@@ -94,3 +94,7 @@ class UserWithRoleOut(CustomModel):
     role_id: int | None = None
     role_name: str | None = None
     date_joined: datetime | None = None
+
+
+class AssignRoleSuccess(SQLModel):
+    success: bool = True

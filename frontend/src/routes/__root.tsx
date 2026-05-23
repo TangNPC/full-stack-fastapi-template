@@ -1,16 +1,29 @@
-import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
 import { createRootRoute, HeadContent, Outlet } from "@tanstack/react-router"
-import { TanStackRouterDevtools } from "@tanstack/react-router-devtools"
+import { lazy, Suspense } from "react"
 import ErrorComponent from "@/components/Common/ErrorComponent"
 import NotFound from "@/components/Common/NotFound"
+
+const showDevtools = import.meta.env.DEV
+const TanStackRouterDevtools = lazy(async () => {
+  const mod = await import("@tanstack/react-router-devtools")
+  return { default: mod.TanStackRouterDevtools }
+})
+const ReactQueryDevtools = lazy(async () => {
+  const mod = await import("@tanstack/react-query-devtools")
+  return { default: mod.ReactQueryDevtools }
+})
 
 export const Route = createRootRoute({
   component: () => (
     <>
       <HeadContent />
       <Outlet />
-      <TanStackRouterDevtools position="bottom-right" />
-      <ReactQueryDevtools initialIsOpen={false} />
+      {showDevtools ? (
+        <Suspense fallback={null}>
+          <TanStackRouterDevtools position="bottom-right" />
+          <ReactQueryDevtools initialIsOpen={false} />
+        </Suspense>
+      ) : null}
     </>
   ),
   notFoundComponent: () => <NotFound />,

@@ -21,24 +21,33 @@ import { User } from "./User"
 
 export function AppSidebar() {
   const { user: currentUser, hasPermission } = useAuth()
+  const businessItems = [
+    hasPermission("yd_accounts") && { title: "账号管理", url: "/yd-accounts" },
+    hasPermission("apps") && { title: "应用管理", url: "/apps" },
+    hasPermission("remote") && { title: "终端管理", url: "/remote" },
+    hasPermission("work_queue") && { title: "工作队列", url: "/work-queue" },
+  ].filter(Boolean) as { title: string; url: string }[]
 
   const navMain: NavGroupItem[] = [
-    {
-      title: "首页",
-      url: "/",
-      icon: LayoutDashboard,
-    },
-    {
-      title: "影刀业务",
-      url: "#",
-      icon: Package,
-      items: [
-        { title: "账号管理", url: "/yd-accounts" },
-        { title: "应用管理", url: "/apps" },
-        { title: "终端管理", url: "/remote" },
-        { title: "工作队列", url: "/work-queue" },
-      ],
-    },
+    ...(hasPermission("dashboard")
+      ? [
+          {
+            title: "首页",
+            url: "/",
+            icon: LayoutDashboard,
+          },
+        ]
+      : []),
+    ...(businessItems.length
+      ? [
+          {
+            title: "影刀业务",
+            url: "#",
+            icon: Package,
+            items: businessItems,
+          },
+        ]
+      : []),
     ...(hasPermission("user_management") || hasPermission("role_management")
       ? [
           {
@@ -59,8 +68,12 @@ export function AppSidebar() {
   ]
 
   const projects = [
-    { name: "账户设置", url: "/settings", icon: UserCog },
-    { name: "系统设置", url: "/system-settings", icon: Settings },
+    ...(hasPermission("account")
+      ? [{ name: "账户设置", url: "/settings", icon: UserCog }]
+      : []),
+    ...(hasPermission("settings")
+      ? [{ name: "系统设置", url: "/system-settings", icon: Settings }]
+      : []),
   ]
 
   return (

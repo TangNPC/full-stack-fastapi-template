@@ -34,4 +34,4 @@ class RoleUpdate(SQLModel):
 
 
 class AssignRoleIn(SQLModel):
-    role_id: int
+    role_id: int | None = None

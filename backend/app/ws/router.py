@@ -7,9 +7,9 @@ import time
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
-from sqlmodel import Session, select
+from sqlalchemy import select
 
-from app.core.db import engine, AsyncSessionLocal
+from app.core.db import AsyncSessionLocal
 from app.terminals.models import TerminalToken
 from app.executions.client_service import (
     create_client_execution,
@@ -19,6 +19,18 @@ from app.executions.client_service import (
     get_latest_running_client_execution,
     get_client_execution_logs,
     delete_client_execution,
+)
+from app.ws.schemas import (
+    ClientExecutionLogPublic,
+    ClientExecutionPublic,
+    ClientLogEntry,
+    ClientLogsResponse,
+    DeleteClientExecutionResponse,
+    DispatchCommandIn,
+    DispatchCommandResponse,
+    KickByTokenIn,
+    KickByTokenResponse,
+    TerminalClientInfo,
 )
 
 router = APIRouter()
@@ -60,6 +72,10 @@ class ConnectionManager:
         self.active_executions: dict[str, int] = {}
         # client_id -> current dispatched app info
         self.pending_apps: dict[str, dict] = {}
+        # client_id -> stop request timestamp
+        self.stop_requests: dict[str, int] = {}
+        # execution ids explicitly stopped from admin console
+        self.stopped_execution_ids: set[int] = set()
 
     async def connect(self, ws: WebSocket):
         await ws.accept()
@@ -73,6 +89,9 @@ class ConnectionManager:
                 break
         if cid:
             exec_id = self.active_executions.pop(cid, None)
+            self.stop_requests.pop(cid, None)
+            if exec_id is not None:
+                self.stopped_execution_ids.discard(exec_id)
             if exec_id:
                 try:
                     async with AsyncSessionLocal() as session:
@@ -113,17 +132,30 @@ class ConnectionManager:
             return True
         return False
 
-    def verify_token(self, token_value: str) -> dict | None:
-        with Session(engine) as session:
-            t = session.exec(
+    async def verify_token(self, token_value: str) -> dict | None:
+        async with AsyncSessionLocal() as session:
+            result = await session.execute(
                 select(TerminalToken).where(
                     TerminalToken.token == token_value,
                     TerminalToken.is_active == True,
                 )
-            ).first()
+            )
+            t = result.scalars().first()
             if t:
                 return {"name": t.name, "tokenValue": t.token, "bind_machine": t.bind_machine}
         return None
+
+    async def bind_machine_if_needed(self, token_value: str, client_id: str) -> None:
+        async with AsyncSessionLocal() as session:
+            result = await session.execute(
+                select(TerminalToken).where(TerminalToken.token == token_value)
+            )
+            token = result.scalars().first()
+            if token and not token.bind_machine:
+                token.bind_machine = client_id
+                token.last_used_at = None
+                session.add(token)
+                await session.commit()
 
 
 manager = ConnectionManager()
@@ -147,7 +179,7 @@ async def websocket_endpoint(websocket: WebSocket):
             if msg_type == "REGISTER":
                 # Terminal client registration
                 token = data.get("token", "")
-                token_info = manager.verify_token(token)
+                token_info = await manager.verify_token(token)
                 if not token_info:
                     await websocket.send_text(json.dumps({
                         "type": "ERROR",
@@ -177,15 +209,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
                 # Update bind_machine if not set
                 if not token_info.get("bind_machine"):
-                    with Session(engine) as session:
-                        t = session.exec(
-                            select(TerminalToken).where(TerminalToken.token == token)
-                        ).first()
-                        if t:
-                            t.bind_machine = cid
-                            t.last_used_at = None  # will be set properly
-                            session.add(t)
-                            session.commit()
+                    await manager.bind_machine_if_needed(token, cid)
 
                 await websocket.send_text(json.dumps({
                     "type": "REGISTERED",
@@ -258,6 +282,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             "app_id": app_id,
                             "app_name": app_name,
                         }
+                        manager.stop_requests.pop(target, None)
                         payload["executionId"] = str(execution.id)
                 except Exception:
                     pass  # DB write failure shouldn't block the command
@@ -274,6 +299,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 if exec_id is None:
                     exec_id = manager.active_executions.get(client_id)
                 manager.pending_apps.pop(client_id, None)
+                manager.stop_requests.pop(client_id, None)
                 success = result_data.get("success", False)
                 result_msg = str(result_data.get("output", ""))[:2000]
                 try:
@@ -286,6 +312,11 @@ async def websocket_endpoint(websocket: WebSocket):
                         if active_exec_id == exec_id:
                             manager.active_executions.pop(client_id, None)
                         if exec_id:
+                            was_stopped = exec_id in manager.stopped_execution_ids
+                            if was_stopped:
+                                manager.stopped_execution_ids.discard(exec_id)
+                                success = False
+                                result_msg = "Execution was stopped manually from the admin console."
                             await finish_client_execution(
                                 session=session,
                                 execution_id=exec_id,
@@ -369,6 +400,10 @@ async def websocket_endpoint(websocket: WebSocket):
 
             elif msg_type == "STOP_CLIENT" and role == "admin":
                 target = data.get("clientId", "")
+                manager.stop_requests[target] = int(time.time() * 1000)
+                active_exec_id = manager.active_executions.get(target)
+                if active_exec_id is not None:
+                    manager.stopped_execution_ids.add(active_exec_id)
                 await manager.send_to_client(target, {
                     "type": "STOP_CLIENT",
                     "timestamp": int(time.time() * 1000),
@@ -424,11 +459,19 @@ async def websocket_endpoint(websocket: WebSocket):
                                 if latest_running:
                                     exec_id = latest_running.id
                             if exec_id:
+                                stop_requested = (
+                                    exec_id in manager.stopped_execution_ids
+                                    or manager.stop_requests.get(client_id) is not None
+                                )
                                 await finish_client_execution(
                                     session=session,
                                     execution_id=exec_id,
                                     status="failed",
-                                    result_message="Engine reported idle before CMD_RESULT was received.",
+                                    result_message=(
+                                        "Execution was stopped manually from the admin console."
+                                        if stop_requested
+                                        else "Engine reported idle before CMD_RESULT was received."
+                                    ),
                                 )
                     except Exception:
                         pass
@@ -451,10 +494,8 @@ async def websocket_endpoint(websocket: WebSocket):
         await manager.disconnect(websocket)
 
 
-# REST endpoints for Fastify-compatible API
-from fastapi import Query as QueryParam
-
-@router.get("/v1/terminals")
+# REST endpoints
+@router.get("/terminals", response_model=list[TerminalClientInfo])
 async def get_terminals():
     """List all online terminal clients."""
     return [
@@ -463,23 +504,28 @@ async def get_terminals():
     ]
 
 
-@router.get("/v1/logs/{client_id}")
+@router.get("/logs/{client_id}", response_model=ClientLogsResponse)
 async def get_logs(client_id: str):
     """Get log buffer for a specific client."""
     return {
         "clientId": client_id,
-        "logs": manager.log_buffers.get(client_id, [])[-500:],  # last 500
+        "logs": [
+            ClientLogEntry.model_validate(entry)
+            if isinstance(entry, dict)
+            else ClientLogEntry(message=str(entry), clientId=client_id)
+            for entry in manager.log_buffers.get(client_id, [])[-500:]
+        ],
     }
 
 
-@router.post("/v1/remote/dispatch")
-async def dispatch_command(data: dict):
+@router.post("/remote/dispatch", response_model=DispatchCommandResponse)
+async def dispatch_command(data: DispatchCommandIn):
     """Dispatch a command to a terminal client."""
-    client_id = data.get("clientId")
+    client_id = data.clientId
     if not client_id or client_id not in manager.clients:
         return {"success": False, "error": "Client not found"}
-    app_id = data.get("appId", "")
-    app_name = data.get("appName", "")
+    app_id = data.appId
+    app_name = data.appName
     client_info = manager.client_info.get(client_id, {})
     client_name = client_info.get("clientName", "") or client_info.get("hostname", "") or client_id
 
@@ -492,7 +538,7 @@ async def dispatch_command(data: dict):
                 client_name=client_name,
                 app_id=app_id,
                 app_name=app_name,
-                params=data.get("params", {}),
+                params=data.params,
             )
             manager.active_executions[client_id] = execution.id
             manager.pending_apps[client_id] = {
@@ -507,19 +553,19 @@ async def dispatch_command(data: dict):
         "type": "CMD_START",
         "data": {
             "appId": app_id,
-            "params": data.get("params", {}),
+            "params": data.params,
             "executionId": db_execution_id,
-            "commandId": data.get("commandId", ""),
+            "commandId": data.commandId,
         },
         "timestamp": int(time.time() * 1000),
     })
     return {"success": True}
 
 
-@router.post("/v1/internal/kick-by-token")
-async def kick_by_token(data: dict):
+@router.post("/internal/kick-by-token", response_model=KickByTokenResponse)
+async def kick_by_token(data: KickByTokenIn):
     """Internal: kick all clients using a specific token."""
-    token_value = data.get("token", "")
+    token_value = data.token
     kicked = []
     for cid, info in list(manager.client_info.items()):
         if info.get("tokenValue") == token_value:
@@ -541,55 +587,60 @@ async def kick_by_token(data: dict):
     return {"success": True, "kicked": kicked}
 
 
-@router.get("/v1/remote/executions")
+@router.get("/remote/executions", response_model=list[ClientExecutionPublic])
 async def get_client_executions(
     client_id: str | None = None,
-    clientId: str | None = QueryParam(default=None),
     skip: int = 0,
     limit: int = 50,
-):
+) -> list[ClientExecutionPublic]:
     """List execution history for terminal clients."""
     async with AsyncSessionLocal() as session:
         executions = await list_client_executions(
-            session, client_id=client_id or clientId, skip=skip, limit=limit,
+            session, client_id=client_id, skip=skip, limit=limit,
         )
         return [
-            {
-                "id": e.id,
-                "client_id": e.client_id,
-                "client_name": e.client_name,
-                "app_id": e.app_id,
-                "app_name": e.app_name,
-                "params": e.params,
-                "status": e.status,
-                "started_at": e.started_at.isoformat() if e.started_at else None,
-                "finished_at": e.finished_at.isoformat() if e.finished_at else None,
-                "duration": e.duration,
-                "result_message": e.result_message,
-                "extra_info": e.extra_info,
-                "created_at": e.created_at.isoformat() if e.created_at else None,
-            }
+            ClientExecutionPublic(
+                id=e.id,
+                client_id=e.client_id,
+                client_name=e.client_name,
+                app_id=e.app_id,
+                app_name=e.app_name,
+                params=e.params,
+                status=e.status,
+                started_at=e.started_at,
+                finished_at=e.finished_at,
+                duration=e.duration,
+                result_message=e.result_message,
+                extra_info=e.extra_info,
+                created_at=e.created_at,
+            )
             for e in executions
         ]
 
 
-@router.get("/v1/remote/executions/{execution_id}/logs")
+@router.get(
+    "/remote/executions/{execution_id}/logs",
+    response_model=list[ClientExecutionLogPublic],
+)
 async def get_client_execution_logs_endpoint(execution_id: int):
     """Get logs for a specific execution."""
     async with AsyncSessionLocal() as session:
         logs = await get_client_execution_logs(session, execution_id)
         return [
-            {
-                "id": l.id,
-                "execution_id": l.execution_id,
-                "message": l.message,
-                "created_at": l.created_at.isoformat() if l.created_at else None,
-            }
+            ClientExecutionLogPublic(
+                id=l.id,
+                execution_id=l.execution_id,
+                message=l.message,
+                created_at=l.created_at,
+            )
             for l in logs
         ]
 
 
-@router.delete("/v1/remote/executions/{execution_id}")
+@router.delete(
+    "/remote/executions/{execution_id}",
+    response_model=DeleteClientExecutionResponse,
+)
 async def delete_client_execution_endpoint(execution_id: int):
     async with AsyncSessionLocal() as session:
         deleted = await delete_client_execution(session, execution_id)

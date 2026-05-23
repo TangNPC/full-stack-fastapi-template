@@ -10,6 +10,11 @@
 .env
 .env.*
 !.env.example
+!.env*.example
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
 
 # Python
 .venv/
@@ -35,6 +40,7 @@ node_modules/
 # Build output
 /backend/static/
 /frontend/dist/
+/release/
 
 # OS
 .DS_Store
@@ -46,6 +52,15 @@ package-lock.json
 # Client config (contains tokens)
 .config_rebuild.json
 client/xbot_client.log
+
+# Local backups / dumps / temp files
+*.bak
+*.tmp
+*.temp
+*.orig
+*.rej
+*.sql
+*.sql.gz
 
 # Local AI / agent notes
 CLAUDE.md

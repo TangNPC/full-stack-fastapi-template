@@ -73,17 +73,6 @@ export const AppCreateSchema = {
             title: 'Is Active',
             default: true
         },
-        template_id: {
-            anyOf: [
-                {
-                    type: 'integer'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Template Id'
-        },
         yd_account_id: {
             anyOf: [
                 {
@@ -94,14 +83,6 @@ export const AppCreateSchema = {
                 }
             ],
             title: 'Yd Account Id'
-        },
-        shop_ids: {
-            items: {
-                type: 'integer'
-            },
-            type: 'array',
-            title: 'Shop Ids',
-            default: []
         }
     },
     type: 'object',
@@ -111,14 +92,16 @@ export const AppCreateSchema = {
 
 export const AppPublicSchema = {
     properties: {
+        id: {
+            type: 'integer',
+            title: 'Id'
+        },
         name: {
             type: 'string',
-            maxLength: 200,
             title: 'Name'
         },
         task_type: {
             type: 'string',
-            maxLength: 50,
             title: 'Task Type',
             default: 'custom'
         },
@@ -135,7 +118,6 @@ export const AppPublicSchema = {
         },
         cron_expression: {
             type: 'string',
-            maxLength: 100,
             title: 'Cron Expression',
             default: ''
         },
@@ -152,7 +134,8 @@ export const AppPublicSchema = {
         config: {
             additionalProperties: true,
             type: 'object',
-            title: 'Config'
+            title: 'Config',
+            default: {}
         },
         max_retry_times: {
             type: 'integer',
@@ -171,13 +154,11 @@ export const AppPublicSchema = {
         },
         notification_emails: {
             type: 'string',
-            maxLength: 1000,
             title: 'Notification Emails',
             default: ''
         },
         notification_webhooks: {
             type: 'string',
-            maxLength: 1000,
             title: 'Notification Webhooks',
             default: ''
         },
@@ -210,15 +191,6 @@ export const AppPublicSchema = {
             ],
             title: 'Next Run Time'
         },
-        id: {
-            type: 'integer',
-            title: 'Id'
-        },
-        shops_count: {
-            type: 'integer',
-            title: 'Shops Count',
-            default: 0
-        },
         created_by_name: {
             anyOf: [
                 {
@@ -229,17 +201,6 @@ export const AppPublicSchema = {
                 }
             ],
             title: 'Created By Name'
-        },
-        template_name: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Template Name'
         },
         yd_account_id: {
             anyOf: [
@@ -300,7 +261,7 @@ export const AppPublicSchema = {
         }
     },
     type: 'object',
-    required: ['name', 'id'],
+    required: ['id', 'name'],
     title: 'AppPublic'
 } as const;
 
@@ -450,17 +411,6 @@ export const AppUpdateSchema = {
             ],
             title: 'Is Active'
         },
-        template_id: {
-            anyOf: [
-                {
-                    type: 'integer'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Template Id'
-        },
         yd_account_id: {
             anyOf: [
                 {
@@ -471,20 +421,6 @@ export const AppUpdateSchema = {
                 }
             ],
             title: 'Yd Account Id'
-        },
-        shop_ids: {
-            anyOf: [
-                {
-                    items: {
-                        type: 'integer'
-                    },
-                    type: 'array'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Shop Ids'
         }
     },
     type: 'object',
@@ -494,12 +430,18 @@ export const AppUpdateSchema = {
 export const AssignRoleInSchema = {
     properties: {
         role_id: {
-            type: 'integer',
+            anyOf: [
+                {
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
             title: 'Role Id'
         }
     },
     type: 'object',
-    required: ['role_id'],
     title: 'AssignRoleIn'
 } as const;
 
@@ -513,6 +455,28 @@ export const AssignRoleSuccessSchema = {
     },
     type: 'object',
     title: 'AssignRoleSuccess'
+} as const;
+
+export const Body_winrobot_upload_appSchema = {
+    properties: {
+        yd_account_id: {
+            type: 'integer',
+            title: 'Yd Account Id'
+        },
+        file: {
+            type: 'string',
+            format: 'binary',
+            title: 'File'
+        },
+        app_name: {
+            type: 'string',
+            title: 'App Name',
+            default: ''
+        }
+    },
+    type: 'object',
+    required: ['yd_account_id'],
+    title: 'Body_winrobot-upload_app'
 } as const;
 
 export const ChangePasswordInSchema = {
@@ -533,6 +497,216 @@ export const ChangePasswordInSchema = {
     type: 'object',
     required: ['old_password', 'new_password', 'new_password2'],
     title: 'ChangePasswordIn'
+} as const;
+
+export const ClientExecutionLogPublicSchema = {
+    properties: {
+        id: {
+            type: 'integer',
+            title: 'Id'
+        },
+        execution_id: {
+            type: 'integer',
+            title: 'Execution Id'
+        },
+        message: {
+            type: 'string',
+            title: 'Message'
+        },
+        created_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Created At'
+        }
+    },
+    type: 'object',
+    required: ['id', 'execution_id', 'message'],
+    title: 'ClientExecutionLogPublic'
+} as const;
+
+export const ClientExecutionPublicSchema = {
+    properties: {
+        id: {
+            type: 'integer',
+            title: 'Id'
+        },
+        client_id: {
+            type: 'string',
+            title: 'Client Id'
+        },
+        client_name: {
+            type: 'string',
+            title: 'Client Name'
+        },
+        app_id: {
+            type: 'string',
+            title: 'App Id'
+        },
+        app_name: {
+            type: 'string',
+            title: 'App Name'
+        },
+        params: {
+            additionalProperties: true,
+            type: 'object',
+            title: 'Params',
+            default: {}
+        },
+        status: {
+            type: 'string',
+            title: 'Status'
+        },
+        started_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Started At'
+        },
+        finished_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Finished At'
+        },
+        duration: {
+            anyOf: [
+                {
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Duration'
+        },
+        result_message: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Result Message'
+        },
+        extra_info: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Extra Info'
+        },
+        created_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Created At'
+        }
+    },
+    type: 'object',
+    required: ['id', 'client_id', 'client_name', 'app_id', 'app_name', 'status'],
+    title: 'ClientExecutionPublic'
+} as const;
+
+export const ClientLogEntrySchema = {
+    properties: {
+        clientId: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Clientid'
+        },
+        timestamp: {
+            anyOf: [
+                {
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Timestamp'
+        },
+        level: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Level'
+        },
+        message: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Message'
+        }
+    },
+    additionalProperties: true,
+    type: 'object',
+    title: 'ClientLogEntry'
+} as const;
+
+export const ClientLogsResponseSchema = {
+    properties: {
+        clientId: {
+            type: 'string',
+            title: 'Clientid'
+        },
+        logs: {
+            items: {
+                '$ref': '#/components/schemas/ClientLogEntry'
+            },
+            type: 'array',
+            title: 'Logs'
+        }
+    },
+    type: 'object',
+    required: ['clientId', 'logs'],
+    title: 'ClientLogsResponse'
 } as const;
 
 export const DashboardStatsSchema = {
@@ -571,10 +745,129 @@ export const DashboardStatsSchema = {
             type: 'integer',
             title: 'Shops Count',
             default: 0
+        },
+        online_terminals: {
+            type: 'integer',
+            title: 'Online Terminals',
+            default: 0
+        },
+        active_tokens: {
+            type: 'integer',
+            title: 'Active Tokens',
+            default: 0
+        },
+        inactive_tokens: {
+            type: 'integer',
+            title: 'Inactive Tokens',
+            default: 0
+        },
+        bound_tokens: {
+            type: 'integer',
+            title: 'Bound Tokens',
+            default: 0
+        },
+        daily_stats: {
+            items: {
+                properties: {
+                    date: {
+                        type: 'string',
+                        title: 'Date'
+                    },
+                    executions: {
+                        type: 'integer',
+                        title: 'Executions',
+                        default: 0
+                    },
+                    success: {
+                        type: 'integer',
+                        title: 'Success',
+                        default: 0
+                    },
+                    failed: {
+                        type: 'integer',
+                        title: 'Failed',
+                        default: 0
+                    }
+                },
+                type: 'object',
+                required: ['date'],
+                title: 'DashboardDailyStat'
+            },
+            type: 'array',
+            title: 'Daily Stats',
+            default: []
         }
     },
     type: 'object',
     title: 'DashboardStats'
+} as const;
+
+export const DeleteClientExecutionResponseSchema = {
+    properties: {
+        success: {
+            type: 'boolean',
+            title: 'Success',
+            default: true
+        }
+    },
+    type: 'object',
+    title: 'DeleteClientExecutionResponse'
+} as const;
+
+export const DispatchCommandInSchema = {
+    properties: {
+        clientId: {
+            type: 'string',
+            title: 'Clientid'
+        },
+        appId: {
+            type: 'string',
+            title: 'Appid',
+            default: ''
+        },
+        appName: {
+            type: 'string',
+            title: 'Appname',
+            default: ''
+        },
+        commandId: {
+            type: 'string',
+            title: 'Commandid',
+            default: ''
+        },
+        params: {
+            additionalProperties: true,
+            type: 'object',
+            title: 'Params',
+            default: {}
+        }
+    },
+    type: 'object',
+    required: ['clientId'],
+    title: 'DispatchCommandIn'
+} as const;
+
+export const DispatchCommandResponseSchema = {
+    properties: {
+        success: {
+            type: 'boolean',
+            title: 'Success'
+        },
+        error: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Error'
+        }
+    },
+    type: 'object',
+    required: ['success'],
+    title: 'DispatchCommandResponse'
 } as const;
 
 export const HTTPValidationErrorSchema = {
@@ -589,6 +882,38 @@ export const HTTPValidationErrorSchema = {
     },
     type: 'object',
     title: 'HTTPValidationError'
+} as const;
+
+export const KickByTokenInSchema = {
+    properties: {
+        token: {
+            type: 'string',
+            title: 'Token'
+        }
+    },
+    type: 'object',
+    required: ['token'],
+    title: 'KickByTokenIn'
+} as const;
+
+export const KickByTokenResponseSchema = {
+    properties: {
+        success: {
+            type: 'boolean',
+            title: 'Success'
+        },
+        kicked: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Kicked',
+            default: []
+        }
+    },
+    type: 'object',
+    required: ['success'],
+    title: 'KickByTokenResponse'
 } as const;
 
 export const LoginInSchema = {
@@ -617,208 +942,6 @@ export const MessageSchema = {
     type: 'object',
     required: ['message'],
     title: 'Message'
-} as const;
-
-export const PlatformCreateSchema = {
-    properties: {
-        name: {
-            type: 'string',
-            title: 'Name'
-        },
-        code: {
-            type: 'string',
-            title: 'Code'
-        },
-        description: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Description'
-        },
-        api_base_url: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Api Base Url'
-        },
-        is_active: {
-            type: 'boolean',
-            title: 'Is Active',
-            default: true
-        }
-    },
-    type: 'object',
-    required: ['name', 'code'],
-    title: 'PlatformCreate'
-} as const;
-
-export const PlatformPublicSchema = {
-    properties: {
-        name: {
-            type: 'string',
-            maxLength: 100,
-            title: 'Name'
-        },
-        code: {
-            type: 'string',
-            maxLength: 50,
-            title: 'Code'
-        },
-        description: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Description'
-        },
-        api_base_url: {
-            anyOf: [
-                {
-                    type: 'string',
-                    maxLength: 200
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Api Base Url'
-        },
-        is_active: {
-            type: 'boolean',
-            title: 'Is Active',
-            default: true
-        },
-        id: {
-            type: 'integer',
-            title: 'Id'
-        },
-        shops_count: {
-            type: 'integer',
-            title: 'Shops Count',
-            default: 0
-        },
-        created_by_name: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Created By Name'
-        },
-        created_at: {
-            anyOf: [
-                {
-                    type: 'string',
-                    format: 'date-time'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Created At'
-        }
-    },
-    type: 'object',
-    required: ['name', 'code', 'id'],
-    title: 'PlatformPublic'
-} as const;
-
-export const PlatformUpdateSchema = {
-    properties: {
-        name: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Name'
-        },
-        code: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Code'
-        },
-        description: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Description'
-        },
-        api_base_url: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Api Base Url'
-        },
-        is_active: {
-            anyOf: [
-                {
-                    type: 'boolean'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Is Active'
-        }
-    },
-    type: 'object',
-    title: 'PlatformUpdate'
-} as const;
-
-export const PlatformsPublicSchema = {
-    properties: {
-        data: {
-            items: {
-                '$ref': '#/components/schemas/PlatformPublic'
-            },
-            type: 'array',
-            title: 'Data'
-        },
-        count: {
-            type: 'integer',
-            title: 'Count'
-        }
-    },
-    type: 'object',
-    required: ['data', 'count'],
-    title: 'PlatformsPublic'
 } as const;
 
 export const RoleCreateSchema = {
@@ -852,9 +975,12 @@ export const RoleCreateSchema = {
 
 export const RolePublicSchema = {
     properties: {
+        id: {
+            type: 'integer',
+            title: 'Id'
+        },
         name: {
             type: 'string',
-            maxLength: 100,
             title: 'Name'
         },
         description: {
@@ -876,11 +1002,8 @@ export const RolePublicSchema = {
         permissions: {
             additionalProperties: true,
             type: 'object',
-            title: 'Permissions'
-        },
-        id: {
-            type: 'integer',
-            title: 'Id'
+            title: 'Permissions',
+            default: {}
         },
         users_count: {
             type: 'integer',
@@ -913,7 +1036,7 @@ export const RolePublicSchema = {
         }
     },
     type: 'object',
-    required: ['name', 'id'],
+    required: ['id', 'name'],
     title: 'RolePublic'
 } as const;
 
@@ -958,194 +1081,75 @@ export const RoleUpdateSchema = {
     title: 'RoleUpdate'
 } as const;
 
-export const ShopCreateSchema = {
+export const TerminalClientInfoSchema = {
     properties: {
-        platform_id: {
-            type: 'integer',
-            title: 'Platform Id'
-        },
-        name: {
+        clientId: {
             type: 'string',
-            title: 'Name'
+            title: 'Clientid'
         },
-        shop_id: {
+        clientName: {
             type: 'string',
-            title: 'Shop Id'
+            title: 'Clientname',
+            default: ''
         },
-        shop_url: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Shop Url'
-        },
-        config: {
-            additionalProperties: true,
-            type: 'object',
-            title: 'Config',
-            default: {}
-        },
-        is_active: {
-            type: 'boolean',
-            title: 'Is Active',
-            default: true
-        }
-    },
-    type: 'object',
-    required: ['platform_id', 'name', 'shop_id'],
-    title: 'ShopCreate'
-} as const;
-
-export const ShopPublicSchema = {
-    properties: {
-        name: {
+        hostname: {
             type: 'string',
-            maxLength: 200,
-            title: 'Name'
+            title: 'Hostname',
+            default: ''
         },
-        shop_id: {
+        os: {
             type: 'string',
-            maxLength: 100,
-            title: 'Shop Id'
+            title: 'Os',
+            default: ''
         },
-        shop_url: {
+        version: {
+            type: 'string',
+            title: 'Version',
+            default: ''
+        },
+        ip: {
+            type: 'string',
+            title: 'Ip',
+            default: ''
+        },
+        tokenName: {
+            type: 'string',
+            title: 'Tokenname',
+            default: ''
+        },
+        tokenValue: {
+            type: 'string',
+            title: 'Tokenvalue',
+            default: ''
+        },
+        status: {
+            type: 'string',
+            title: 'Status',
+            default: 'online'
+        },
+        lastHeartbeat: {
             anyOf: [
                 {
-                    type: 'string',
-                    maxLength: 200
+                    type: 'number'
                 },
                 {
                     type: 'null'
                 }
             ],
-            title: 'Shop Url'
+            title: 'Lastheartbeat'
         },
-        config: {
-            additionalProperties: true,
-            type: 'object',
-            title: 'Config'
-        },
-        is_active: {
-            type: 'boolean',
-            title: 'Is Active',
-            default: true
-        },
-        last_sync_time: {
+        lastLogTime: {
             anyOf: [
                 {
-                    type: 'string',
-                    format: 'date-time'
+                    type: 'number'
                 },
                 {
                     type: 'null'
                 }
             ],
-            title: 'Last Sync Time'
+            title: 'Lastlogtime'
         },
-        id: {
-            type: 'integer',
-            title: 'Id'
-        },
-        platform_id: {
-            type: 'integer',
-            title: 'Platform Id'
-        },
-        platform_name: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Platform Name'
-        },
-        platform_code: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Platform Code'
-        },
-        created_by_name: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Created By Name'
-        },
-        tasks_count: {
-            type: 'integer',
-            title: 'Tasks Count',
-            default: 0
-        },
-        created_at: {
-            anyOf: [
-                {
-                    type: 'string',
-                    format: 'date-time'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Created At'
-        }
-    },
-    type: 'object',
-    required: ['name', 'shop_id', 'id', 'platform_id'],
-    title: 'ShopPublic'
-} as const;
-
-export const ShopUpdateSchema = {
-    properties: {
-        name: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Name'
-        },
-        shop_id: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Shop Id'
-        },
-        shop_url: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Shop Url'
-        },
-        config: {
+        engineStatus: {
             anyOf: [
                 {
                     additionalProperties: true,
@@ -1155,307 +1159,12 @@ export const ShopUpdateSchema = {
                     type: 'null'
                 }
             ],
-            title: 'Config'
-        },
-        is_active: {
-            anyOf: [
-                {
-                    type: 'boolean'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Is Active'
+            title: 'Enginestatus'
         }
     },
     type: 'object',
-    title: 'ShopUpdate'
-} as const;
-
-export const ShopsPublicSchema = {
-    properties: {
-        data: {
-            items: {
-                '$ref': '#/components/schemas/ShopPublic'
-            },
-            type: 'array',
-            title: 'Data'
-        },
-        count: {
-            type: 'integer',
-            title: 'Count'
-        }
-    },
-    type: 'object',
-    required: ['data', 'count'],
-    title: 'ShopsPublic'
-} as const;
-
-export const TaskExecutionPublicSchema = {
-    properties: {
-        execution_date: {
-            type: 'string',
-            format: 'date-time',
-            title: 'Execution Date'
-        },
-        status: {
-            type: 'string',
-            maxLength: 20,
-            title: 'Status',
-            default: 'pending'
-        },
-        start_time: {
-            anyOf: [
-                {
-                    type: 'string',
-                    format: 'date-time'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Start Time'
-        },
-        end_time: {
-            anyOf: [
-                {
-                    type: 'string',
-                    format: 'date-time'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'End Time'
-        },
-        duration: {
-            anyOf: [
-                {
-                    type: 'integer'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Duration'
-        },
-        retry_count: {
-            type: 'integer',
-            title: 'Retry Count',
-            default: 0
-        },
-        last_retry_time: {
-            anyOf: [
-                {
-                    type: 'string',
-                    format: 'date-time'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Last Retry Time'
-        },
-        result_message: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Result Message'
-        },
-        error_message: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Error Message'
-        },
-        error_traceback: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Error Traceback'
-        },
-        extra_data: {
-            additionalProperties: true,
-            type: 'object',
-            title: 'Extra Data'
-        },
-        executor_ip: {
-            anyOf: [
-                {
-                    type: 'string',
-                    maxLength: 50
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Executor Ip'
-        },
-        executor_hostname: {
-            anyOf: [
-                {
-                    type: 'string',
-                    maxLength: 255
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Executor Hostname'
-        },
-        executed_by_id: {
-            anyOf: [
-                {
-                    type: 'integer'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Executed By Id'
-        },
-        id: {
-            type: 'integer',
-            title: 'Id'
-        },
-        app_id: {
-            type: 'integer',
-            title: 'App Id'
-        },
-        shop_id: {
-            type: 'integer',
-            title: 'Shop Id'
-        },
-        task_name: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Task Name'
-        },
-        task_type: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Task Type'
-        },
-        shop_name: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Shop Name'
-        },
-        platform_name: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Platform Name'
-        },
-        executed_by_name: {
-            anyOf: [
-                {
-                    type: 'string'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Executed By Name'
-        },
-        created_at: {
-            anyOf: [
-                {
-                    type: 'string',
-                    format: 'date-time'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Created At'
-        }
-    },
-    type: 'object',
-    required: ['execution_date', 'id', 'app_id', 'shop_id'],
-    title: 'TaskExecutionPublic'
-} as const;
-
-export const TaskLogPublicSchema = {
-    properties: {
-        level: {
-            type: 'string',
-            maxLength: 20,
-            title: 'Level',
-            default: 'INFO'
-        },
-        message: {
-            type: 'string',
-            title: 'Message'
-        },
-        extra_info: {
-            additionalProperties: true,
-            type: 'object',
-            title: 'Extra Info'
-        },
-        id: {
-            type: 'integer',
-            title: 'Id'
-        },
-        execution_id: {
-            type: 'integer',
-            title: 'Execution Id'
-        },
-        created_at: {
-            anyOf: [
-                {
-                    type: 'string',
-                    format: 'date-time'
-                },
-                {
-                    type: 'null'
-                }
-            ],
-            title: 'Created At'
-        }
-    },
-    type: 'object',
-    required: ['message', 'id', 'execution_id'],
-    title: 'TaskLogPublic'
+    required: ['clientId'],
+    title: 'TerminalClientInfo'
 } as const;
 
 export const TerminalTokenCreateSchema = {
@@ -1472,14 +1181,16 @@ export const TerminalTokenCreateSchema = {
 
 export const TerminalTokenPublicSchema = {
     properties: {
+        id: {
+            type: 'integer',
+            title: 'Id'
+        },
         name: {
             type: 'string',
-            maxLength: 200,
             title: 'Name'
         },
         token: {
             type: 'string',
-            maxLength: 64,
             title: 'Token'
         },
         is_active: {
@@ -1502,18 +1213,13 @@ export const TerminalTokenPublicSchema = {
         bind_machine: {
             anyOf: [
                 {
-                    type: 'string',
-                    maxLength: 128
+                    type: 'string'
                 },
                 {
                     type: 'null'
                 }
             ],
             title: 'Bind Machine'
-        },
-        id: {
-            type: 'integer',
-            title: 'Id'
         },
         created_by_name: {
             anyOf: [
@@ -1552,7 +1258,7 @@ export const TerminalTokenPublicSchema = {
         }
     },
     type: 'object',
-    required: ['name', 'token', 'id'],
+    required: ['id', 'name', 'token'],
     title: 'TerminalTokenPublic'
 } as const;
 
@@ -1608,6 +1314,51 @@ export const TerminalTokenVerifyInSchema = {
     title: 'TerminalTokenVerifyIn'
 } as const;
 
+export const TerminalTokenVerifyResponseSchema = {
+    properties: {
+        valid: {
+            type: 'boolean',
+            title: 'Valid'
+        },
+        name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Name'
+        },
+        bind_machine: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Bind Machine'
+        },
+        message: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Message'
+        }
+    },
+    type: 'object',
+    required: ['valid'],
+    title: 'TerminalTokenVerifyResponse'
+} as const;
+
 export const TokenSchema = {
     properties: {
         access_token: {
@@ -1640,12 +1391,10 @@ export const UserCreateSchema = {
     properties: {
         username: {
             type: 'string',
-            maxLength: 150,
             title: 'Username'
         },
         email: {
             type: 'string',
-            maxLength: 254,
             title: 'Email',
             default: ''
         },
@@ -1666,8 +1415,6 @@ export const UserCreateSchema = {
         },
         password: {
             type: 'string',
-            maxLength: 128,
-            minLength: 1,
             title: 'Password'
         }
     },
@@ -1739,12 +1486,11 @@ export const UserPublicSchema = {
     properties: {
         username: {
             type: 'string',
-            maxLength: 150,
-            title: 'Username'
+            title: 'Username',
+            default: ''
         },
         email: {
             type: 'string',
-            maxLength: 254,
             title: 'Email',
             default: ''
         },
@@ -1814,11 +1560,11 @@ export const UserPublicSchema = {
         }
     },
     type: 'object',
-    required: ['username', 'id'],
+    required: ['id'],
     title: 'UserPublic'
 } as const;
 
-export const UserUpdateInSchema = {
+export const UserUpdateSchema = {
     properties: {
         username: {
             anyOf: [
@@ -1842,7 +1588,7 @@ export const UserUpdateInSchema = {
             ],
             title: 'Email'
         },
-        password: {
+        first_name: {
             anyOf: [
                 {
                     type: 'string'
@@ -1851,7 +1597,18 @@ export const UserUpdateInSchema = {
                     type: 'null'
                 }
             ],
-            title: 'Password'
+            title: 'First Name'
+        },
+        last_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Last Name'
         },
         is_active: {
             anyOf: [
@@ -1864,6 +1621,17 @@ export const UserUpdateInSchema = {
             ],
             title: 'Is Active'
         },
+        is_staff: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Is Staff'
+        },
         is_superuser: {
             anyOf: [
                 {
@@ -1875,20 +1643,20 @@ export const UserUpdateInSchema = {
             ],
             title: 'Is Superuser'
         },
-        is_staff: {
+        password: {
             anyOf: [
                 {
-                    type: 'boolean'
+                    type: 'string'
                 },
                 {
                     type: 'null'
                 }
             ],
-            title: 'Is Staff'
+            title: 'Password'
         }
     },
     type: 'object',
-    title: 'UserUpdateIn'
+    title: 'UserUpdate'
 } as const;
 
 export const UserWithRoleOutSchema = {
@@ -1990,6 +1758,289 @@ export const ValidationErrorSchema = {
     title: 'ValidationError'
 } as const;
 
+export const WinrobotAppSchema = {
+    properties: {
+        app_id: {
+            type: 'string',
+            title: 'App Id'
+        },
+        version_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Version Id'
+        },
+        name: {
+            type: 'string',
+            title: 'Name'
+        },
+        description: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Description'
+        },
+        icon: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Icon'
+        },
+        authority: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Authority'
+        },
+        version_status: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Version Status'
+        },
+        uia_type: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Uia Type'
+        },
+        developer_count: {
+            type: 'integer',
+            title: 'Developer Count',
+            default: 0
+        },
+        develop_version: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Develop Version'
+        },
+        current_version: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Current Version'
+        },
+        app_status: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'App Status'
+        },
+        develop_time: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Develop Time'
+        },
+        update_time: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Update Time'
+        },
+        lock: {
+            type: 'boolean',
+            title: 'Lock',
+            default: false
+        }
+    },
+    type: 'object',
+    required: ['app_id', 'name'],
+    title: 'WinrobotApp'
+} as const;
+
+export const WinrobotAppsResponseSchema = {
+    properties: {
+        results: {
+            items: {
+                '$ref': '#/components/schemas/WinrobotApp'
+            },
+            type: 'array',
+            title: 'Results'
+        },
+        count: {
+            type: 'integer',
+            title: 'Count'
+        }
+    },
+    type: 'object',
+    required: ['results', 'count'],
+    title: 'WinrobotAppsResponse'
+} as const;
+
+export const WinrobotAppsWithTokenInSchema = {
+    properties: {
+        token: {
+            type: 'string',
+            title: 'Token'
+        },
+        page: {
+            type: 'integer',
+            title: 'Page',
+            default: 1
+        },
+        size: {
+            type: 'integer',
+            title: 'Size',
+            default: 50
+        },
+        name: {
+            type: 'string',
+            title: 'Name',
+            default: ''
+        }
+    },
+    type: 'object',
+    required: ['token'],
+    title: 'WinrobotAppsWithTokenIn'
+} as const;
+
+export const WinrobotImportResultSchema = {
+    properties: {
+        app_id: {
+            type: 'string',
+            title: 'App Id'
+        },
+        app_name: {
+            type: 'string',
+            title: 'App Name'
+        }
+    },
+    type: 'object',
+    required: ['app_id', 'app_name'],
+    title: 'WinrobotImportResult'
+} as const;
+
+export const WinrobotImportShareInSchema = {
+    properties: {
+        yd_account_id: {
+            type: 'integer',
+            title: 'Yd Account Id'
+        },
+        share_url: {
+            type: 'string',
+            title: 'Share Url'
+        },
+        password: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Password'
+        },
+        app_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'App Name'
+        }
+    },
+    type: 'object',
+    required: ['yd_account_id', 'share_url'],
+    title: 'WinrobotImportShareIn'
+} as const;
+
+export const WinrobotMigrateInSchema = {
+    properties: {
+        source_yd_account_id: {
+            type: 'integer',
+            title: 'Source Yd Account Id'
+        },
+        target_yd_account_id: {
+            type: 'integer',
+            title: 'Target Yd Account Id'
+        },
+        app_id: {
+            type: 'string',
+            title: 'App Id'
+        },
+        app_name: {
+            type: 'string',
+            title: 'App Name'
+        }
+    },
+    type: 'object',
+    required: ['source_yd_account_id', 'target_yd_account_id', 'app_id', 'app_name'],
+    title: 'WinrobotMigrateIn'
+} as const;
+
+export const WorkQueueActionResponseSchema = {
+    properties: {
+        success: {
+            type: 'boolean',
+            title: 'Success',
+            default: true
+        }
+    },
+    type: 'object',
+    title: 'WorkQueueActionResponse'
+} as const;
+
 export const WorkQueueCreateSchema = {
     properties: {
         name: {
@@ -2045,6 +2096,23 @@ export const WorkQueueItemBatchCreateSchema = {
     type: 'object',
     required: ['queue_id', 'items'],
     title: 'WorkQueueItemBatchCreate'
+} as const;
+
+export const WorkQueueItemBatchCreateResponseSchema = {
+    properties: {
+        success: {
+            type: 'boolean',
+            title: 'Success',
+            default: true
+        },
+        count: {
+            type: 'integer',
+            title: 'Count'
+        }
+    },
+    type: 'object',
+    required: ['count'],
+    title: 'WorkQueueItemBatchCreateResponse'
 } as const;
 
 export const WorkQueueItemClaimSchema = {
@@ -2192,9 +2260,16 @@ export const WorkQueueItemHoldSchema = {
 
 export const WorkQueueItemPublicSchema = {
     properties: {
+        id: {
+            type: 'integer',
+            title: 'Id'
+        },
+        queue_id: {
+            type: 'integer',
+            title: 'Queue Id'
+        },
         name: {
             type: 'string',
-            maxLength: 500,
             title: 'Name'
         },
         priority: {
@@ -2205,17 +2280,24 @@ export const WorkQueueItemPublicSchema = {
         business_data: {
             additionalProperties: true,
             type: 'object',
-            title: 'Business Data'
+            title: 'Business Data',
+            default: {}
         },
         status: {
             type: 'string',
-            maxLength: 20,
             title: 'Status',
             default: 'queued'
         },
         effective_time: {
-            type: 'string',
-            format: 'date-time',
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
             title: 'Effective Time'
         },
         expire_time: {
@@ -2233,8 +2315,7 @@ export const WorkQueueItemPublicSchema = {
         worker_id: {
             anyOf: [
                 {
-                    type: 'string',
-                    maxLength: 100
+                    type: 'string'
                 },
                 {
                     type: 'null'
@@ -2245,8 +2326,7 @@ export const WorkQueueItemPublicSchema = {
         worker_ip: {
             anyOf: [
                 {
-                    type: 'string',
-                    maxLength: 50
+                    type: 'string'
                 },
                 {
                     type: 'null'
@@ -2257,8 +2337,7 @@ export const WorkQueueItemPublicSchema = {
         worker_hostname: {
             anyOf: [
                 {
-                    type: 'string',
-                    maxLength: 255
+                    type: 'string'
                 },
                 {
                     type: 'null'
@@ -2359,15 +2438,8 @@ export const WorkQueueItemPublicSchema = {
         extra_data: {
             additionalProperties: true,
             type: 'object',
-            title: 'Extra Data'
-        },
-        id: {
-            type: 'integer',
-            title: 'Id'
-        },
-        queue_id: {
-            type: 'integer',
-            title: 'Queue Id'
+            title: 'Extra Data',
+            default: {}
         },
         created_at: {
             anyOf: [
@@ -2395,7 +2467,7 @@ export const WorkQueueItemPublicSchema = {
         }
     },
     type: 'object',
-    required: ['name', 'id', 'queue_id'],
+    required: ['id', 'queue_id', 'name'],
     title: 'WorkQueueItemPublic'
 } as const;
 
@@ -2437,9 +2509,12 @@ export const WorkQueueItemReenqueueSchema = {
 
 export const WorkQueuePublicSchema = {
     properties: {
+        id: {
+            type: 'integer',
+            title: 'Id'
+        },
         name: {
             type: 'string',
-            maxLength: 200,
             title: 'Name'
         },
         description: {
@@ -2503,10 +2578,6 @@ export const WorkQueuePublicSchema = {
             title: 'Failed Items',
             default: 0
         },
-        id: {
-            type: 'integer',
-            title: 'Id'
-        },
         created_at: {
             anyOf: [
                 {
@@ -2533,7 +2604,7 @@ export const WorkQueuePublicSchema = {
         }
     },
     type: 'object',
-    required: ['name', 'id'],
+    required: ['id', 'name'],
     title: 'WorkQueuePublic'
 } as const;
 
@@ -2628,19 +2699,20 @@ export const YDAccountCreateSchema = {
 
 export const YDAccountPublicSchema = {
     properties: {
+        id: {
+            type: 'integer',
+            title: 'Id'
+        },
         name: {
             type: 'string',
-            maxLength: 100,
             title: 'Name'
         },
         username: {
             type: 'string',
-            maxLength: 200,
             title: 'Username'
         },
         status: {
             type: 'string',
-            maxLength: 20,
             title: 'Status',
             default: 'offline'
         },
@@ -2660,10 +2732,6 @@ export const YDAccountPublicSchema = {
             type: 'boolean',
             title: 'Is Default',
             default: false
-        },
-        id: {
-            type: 'integer',
-            title: 'Id'
         },
         access_token: {
             type: 'string',
@@ -2707,7 +2775,7 @@ export const YDAccountPublicSchema = {
         }
     },
     type: 'object',
-    required: ['name', 'username', 'id'],
+    required: ['id', 'name', 'username'],
     title: 'YDAccountPublic'
 } as const;
 
