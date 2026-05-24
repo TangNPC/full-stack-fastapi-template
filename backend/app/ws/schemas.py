@@ -80,5 +80,28 @@ class ClientExecutionLogPublic(CustomModel):
     created_at: datetime | None = None
 
 
+class ClientExecutionLogWindowResponse(CustomModel):
+    logs: list[ClientExecutionLogPublic]
+    total: int
+    window_start: int
+    window_end: int
+    has_more_before: bool
+    has_more_after: bool
+
+
+class ClientExecutionLogSearchMatch(CustomModel):
+    id: int
+    execution_id: int
+    position: int
+    created_at: datetime | None = None
+
+
+class ClientExecutionLogSearchResponse(CustomModel):
+    query: str
+    total_logs: int
+    total_matches: int
+    matches: list[ClientExecutionLogSearchMatch]
+
+
 class DeleteClientExecutionResponse(SQLModel):
     success: bool = True

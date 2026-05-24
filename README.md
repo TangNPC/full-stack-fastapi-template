@@ -45,9 +45,14 @@ Xbot 是一个面向远程终端管理和任务调度的全栈项目，包含：
 
 ## 快速启动
 
-### 1. 准备 `.env`
+### 1. 准备环境文件
 
-项目根目录需要 `.env`。如果你本地还没有，可以先创建最小可用版本：
+本地开发和线上部署不要共用同一套环境变量。
+
+- 本地开发：复制 `.env.local.example` 为 `.env`
+- 线上部署：服务器上单独维护 `.env`，本地只保留非敏感的 `.env.deploy`
+
+如果你在本地开发，项目根目录可以先使用这类最小可用配置：
 
 ```env
 DOMAIN=localhost
@@ -73,6 +78,7 @@ DATABASE_URL=postgresql://postgres:postgres@db:5432/app
 
 FRONTEND_HOST=http://localhost:5173
 BACKEND_CORS_ORIGINS=http://localhost:5173
+VITE_API_URL=http://localhost:8000
 ```
 
 说明：
@@ -80,6 +86,7 @@ BACKEND_CORS_ORIGINS=http://localhost:5173
 - Docker 环境下，后端连库地址通常是 `db:5432`
 - 如果你在宿主机本地运行后端，`DATABASE_URL` 需要改成 `localhost:5432`
 - `compose.override.yml` 将前端容器映射到 `5173`
+- 本地开发时不要把 `VITE_API_URL` 指到线上，否则你会看到“本地后端 + 线上前端 API”的混合状态
 
 ### 2. Docker 方式启动整套环境
 
@@ -183,7 +190,16 @@ pnpm dev
 docker compose watch
 bash scripts/generate-client.sh
 bash scripts/test.sh
+bash scripts/deploy-remote.sh .env.deploy root@YOUR_SERVER_IP /opt/fastapi_xbot .env
 ```
+
+远程部署补充：
+
+- 全量部署：`bash scripts/deploy-remote.sh .env.deploy root@YOUR_SERVER_IP /opt/fastapi_xbot .env`
+- 只部署前端：`DEPLOY_MODE=frontend bash scripts/deploy-remote.sh .env.deploy root@YOUR_SERVER_IP`
+- 只部署后端：`DEPLOY_MODE=backend bash scripts/deploy-remote.sh .env.deploy root@YOUR_SERVER_IP`
+- 如果不想每次都传服务器参数，可以复制 `scripts/deploy-remote.env.example` 为 `scripts/deploy-remote.env`，填好默认值后直接执行 `bash scripts/deploy-remote.sh`
+- 默认不会上传本地 env 覆盖服务器上的 `.env`。只有在显式设置 `SYNC_REMOTE_ENV=1` 时才会同步。
 
 后端：
 

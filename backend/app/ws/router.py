@@ -3,25 +3,38 @@ WebSocket endpoint - replaces Fastify server.
 Handles terminal client and admin browser connections.
 """
 import json
+import os
+import uuid
+import asyncio
+from contextlib import suppress
+from asyncio import create_task
 import time
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
+from app.core.config import settings
 from app.core.db import AsyncSessionLocal
 from app.terminals.models import TerminalToken
 from app.executions.client_service import (
+    count_client_execution_logs,
     create_client_execution,
-    finish_client_execution,
     append_execution_logs,
-    list_client_executions,
-    get_latest_running_client_execution,
-    get_client_execution_logs,
     delete_client_execution,
+    finish_client_execution,
+    get_client_execution_logs,
+    get_latest_running_client_execution,
+    list_client_executions,
+    search_client_execution_logs,
 )
 from app.ws.schemas import (
     ClientExecutionLogPublic,
+    ClientExecutionLogSearchMatch,
+    ClientExecutionLogSearchResponse,
+    ClientExecutionLogWindowResponse,
     ClientExecutionPublic,
     ClientLogEntry,
     ClientLogsResponse,
@@ -34,6 +47,8 @@ from app.ws.schemas import (
 )
 
 router = APIRouter()
+REDIS_TERMINAL_TTL_SECONDS = 90
+REDIS_CHANNEL = "xbot:ws:commands"
 
 
 def _get_result_payload(data: dict) -> dict:
@@ -58,6 +73,9 @@ def _parse_execution_id(value: Any) -> int | None:
 # In-memory state
 class ConnectionManager:
     def __init__(self):
+        self.worker_id = f"{os.getpid()}-{uuid.uuid4().hex[:8]}"
+        self.redis: Redis | None = None
+        self._pubsub_task = None
         # client_id -> WebSocket
         self.clients: dict[str, WebSocket] = {}
         # admin_id -> WebSocket
@@ -77,6 +95,281 @@ class ConnectionManager:
         # execution ids explicitly stopped from admin console
         self.stopped_execution_ids: set[int] = set()
 
+    async def startup(self):
+        if not settings.REDIS_URL:
+            return
+        self.redis = Redis.from_url(settings.REDIS_URL, decode_responses=True)
+        try:
+            await self.redis.ping()
+            self._pubsub_task = create_task(self._listen_redis_commands())
+        except RedisError:
+            self.redis = None
+
+    async def shutdown(self):
+        if self._pubsub_task:
+            self._pubsub_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._pubsub_task
+        if self.redis:
+            await self.redis.aclose()
+
+    def _terminal_key(self, client_id: str) -> str:
+        return f"xbot:terminal:{client_id}"
+
+    def _active_execution_key(self, client_id: str) -> str:
+        return f"xbot:active-execution:{client_id}"
+
+    def _stop_request_key(self, client_id: str) -> str:
+        return f"xbot:stop-request:{client_id}"
+
+    def _stopped_execution_key(self, execution_id: int) -> str:
+        return f"xbot:stopped-execution:{execution_id}"
+
+    def _log_buffer_key(self, client_id: str) -> str:
+        return f"xbot:logs:{client_id}"
+
+    async def _set_terminal_info(self, client_id: str, info: dict[str, Any]):
+        self.client_info[client_id] = info
+        if not self.redis:
+            return
+        try:
+            await self.redis.set(
+                self._terminal_key(client_id),
+                json.dumps(info, ensure_ascii=False),
+                ex=REDIS_TERMINAL_TTL_SECONDS,
+            )
+        except RedisError:
+            pass
+
+    async def _refresh_terminal_info(self, client_id: str, **updates: Any):
+        info = self.client_info.get(client_id, {})
+        if not info and self.redis:
+            info = await self.get_terminal_info(client_id) or {}
+        if not info:
+            return
+        info.update(updates)
+        await self._set_terminal_info(client_id, info)
+
+    async def _remove_terminal_info(self, client_id: str):
+        self.client_info.pop(client_id, None)
+        if self.redis:
+            with suppress(RedisError):
+                await self.redis.delete(self._terminal_key(client_id))
+                await self.redis.delete(self._log_buffer_key(client_id))
+
+    async def set_active_execution(self, client_id: str, execution_id: int):
+        self.active_executions[client_id] = execution_id
+        if self.redis:
+            with suppress(RedisError):
+                await self.redis.set(
+                    self._active_execution_key(client_id),
+                    str(execution_id),
+                    ex=3600,
+                )
+
+    async def get_active_execution(self, client_id: str | None) -> int | None:
+        if not client_id:
+            return None
+        if client_id in self.active_executions:
+            return self.active_executions[client_id]
+        if not self.redis:
+            return None
+        try:
+            value = await self.redis.get(self._active_execution_key(client_id))
+            return int(value) if value else None
+        except (RedisError, TypeError, ValueError):
+            return None
+
+    async def pop_active_execution(self, client_id: str | None) -> int | None:
+        if not client_id:
+            return None
+        value = self.active_executions.pop(client_id, None)
+        if not self.redis:
+            return value
+        try:
+            redis_value = await self.redis.get(self._active_execution_key(client_id))
+            await self.redis.delete(self._active_execution_key(client_id))
+            return value if value is not None else int(redis_value) if redis_value else None
+        except (RedisError, TypeError, ValueError):
+            return value
+
+    async def set_stop_request(self, client_id: str):
+        timestamp = int(time.time() * 1000)
+        self.stop_requests[client_id] = timestamp
+        if self.redis:
+            with suppress(RedisError):
+                await self.redis.set(self._stop_request_key(client_id), str(timestamp), ex=3600)
+
+    async def get_stop_request(self, client_id: str | None) -> int | None:
+        if not client_id:
+            return None
+        if client_id in self.stop_requests:
+            return self.stop_requests[client_id]
+        if not self.redis:
+            return None
+        try:
+            value = await self.redis.get(self._stop_request_key(client_id))
+            return int(value) if value else None
+        except (RedisError, TypeError, ValueError):
+            return None
+
+    async def clear_stop_request(self, client_id: str | None):
+        if not client_id:
+            return
+        self.stop_requests.pop(client_id, None)
+        if self.redis:
+            with suppress(RedisError):
+                await self.redis.delete(self._stop_request_key(client_id))
+
+    async def add_stopped_execution(self, execution_id: int):
+        self.stopped_execution_ids.add(execution_id)
+        if self.redis:
+            with suppress(RedisError):
+                await self.redis.set(
+                    self._stopped_execution_key(execution_id),
+                    "1",
+                    ex=3600,
+                )
+
+    async def consume_stopped_execution(self, execution_id: int | None) -> bool:
+        if execution_id is None:
+            return False
+        local = execution_id in self.stopped_execution_ids
+        self.stopped_execution_ids.discard(execution_id)
+        if not self.redis:
+            return local
+        try:
+            redis_key = self._stopped_execution_key(execution_id)
+            redis_value = await self.redis.get(redis_key)
+            await self.redis.delete(redis_key)
+            return local or bool(redis_value)
+        except RedisError:
+            return local
+
+    async def append_log_buffer(self, client_id: str | None, logs: list[Any]):
+        if not client_id or not logs:
+            return
+        buf = self.log_buffers.setdefault(client_id, [])
+        normalized = []
+        for entry in logs:
+            item = {"message": entry} if isinstance(entry, str) else entry
+            if not isinstance(item, dict):
+                item = {"message": str(item)}
+            item["clientId"] = client_id
+            normalized.append(item)
+            buf.append(item)
+        if len(buf) > 1000:
+            buf[:] = buf[-1000:]
+        if not self.redis:
+            return
+        try:
+            key = self._log_buffer_key(client_id)
+            await self.redis.rpush(
+                key,
+                *[json.dumps(item, ensure_ascii=False) for item in normalized],
+            )
+            await self.redis.ltrim(key, -1000, -1)
+            await self.redis.expire(key, 3600)
+        except RedisError:
+            pass
+
+    async def get_log_buffer(self, client_id: str) -> list[Any]:
+        if self.redis:
+            try:
+                raw_items = await self.redis.lrange(self._log_buffer_key(client_id), -500, -1)
+                logs = []
+                for raw in raw_items:
+                    try:
+                        item = json.loads(raw)
+                    except json.JSONDecodeError:
+                        item = {"message": raw}
+                    logs.append(item)
+                return logs
+            except RedisError:
+                pass
+        return self.log_buffers.get(client_id, [])[-500:]
+
+    async def get_terminal_info(self, client_id: str) -> dict[str, Any] | None:
+        if client_id in self.client_info:
+            return self.client_info[client_id]
+        if not self.redis:
+            return None
+        try:
+            raw = await self.redis.get(self._terminal_key(client_id))
+            if not raw:
+                return None
+            data = json.loads(raw)
+            return data if isinstance(data, dict) else None
+        except (RedisError, json.JSONDecodeError):
+            return None
+
+    async def list_terminal_info(self) -> list[dict[str, Any]]:
+        if not self.redis:
+            return list(self.client_info.values())
+        terminals = []
+        try:
+            async for key in self.redis.scan_iter("xbot:terminal:*"):
+                raw = await self.redis.get(key)
+                if not raw:
+                    continue
+                data = json.loads(raw)
+                if isinstance(data, dict):
+                    terminals.append(data)
+        except (RedisError, json.JSONDecodeError):
+            return list(self.client_info.values())
+        return terminals
+
+    async def publish_command(self, data: dict[str, Any]) -> bool:
+        if not self.redis:
+            return False
+        try:
+            await self.redis.publish(
+                REDIS_CHANNEL,
+                json.dumps({**data, "originWorkerId": self.worker_id}, ensure_ascii=False),
+            )
+            return True
+        except RedisError:
+            return False
+
+    async def publish_to_worker(self, worker_id: str, data: dict[str, Any]) -> bool:
+        if worker_id == self.worker_id:
+            target = data.get("clientId", "")
+            payload = data.get("payload", {})
+            if isinstance(target, str) and isinstance(payload, dict):
+                return await self.send_to_client_local(target, payload)
+            return False
+        return await self.publish_command({**data, "workerId": worker_id})
+
+    async def _listen_redis_commands(self):
+        if not self.redis:
+            return
+        pubsub = self.redis.pubsub()
+        await pubsub.subscribe(REDIS_CHANNEL)
+        try:
+            async for message in pubsub.listen():
+                if message.get("type") != "message":
+                    continue
+                try:
+                    data = json.loads(message.get("data") or "{}")
+                except json.JSONDecodeError:
+                    continue
+                if data.get("type") == "BROADCAST_ADMINS" and data.get("originWorkerId") == self.worker_id:
+                    continue
+                if data.get("workerId") != self.worker_id:
+                    if data.get("type") != "BROADCAST_ADMINS":
+                        continue
+                if data.get("type") == "SEND_TO_CLIENT":
+                    client_id = data.get("clientId", "")
+                    payload = data.get("payload", {})
+                    if isinstance(client_id, str) and isinstance(payload, dict):
+                        await self.send_to_client_local(client_id, payload)
+                elif data.get("type") == "BROADCAST_ADMINS":
+                    payload = data.get("payload", {})
+                    if isinstance(payload, dict):
+                        await self.broadcast_to_admins_local(payload)
+        finally:
+            await pubsub.aclose()
+
     async def connect(self, ws: WebSocket):
         await ws.accept()
 
@@ -88,8 +381,13 @@ class ConnectionManager:
                 cid = k
                 break
         if cid:
-            exec_id = self.active_executions.pop(cid, None)
-            self.stop_requests.pop(cid, None)
+            # A reconnect with the same clientId may already have replaced this
+            # socket. In that case, do not let the stale disconnect erase the
+            # live connection's in-memory state.
+            if self.clients.get(cid) != ws:
+                return
+            exec_id = await self.pop_active_execution(cid)
+            await self.clear_stop_request(cid)
             if exec_id is not None:
                 self.stopped_execution_ids.discard(exec_id)
             if exec_id:
@@ -104,7 +402,7 @@ class ConnectionManager:
                 except Exception:
                     pass
             del self.clients[cid]
-            self.client_info.pop(cid, None)
+            await self._remove_terminal_info(cid)
             self.log_buffers.pop(cid, None)
             self.pending_apps.pop(cid, None)
             await self.broadcast_to_admins({"type": "CLIENT_DISCONNECTED", "clientId": cid})
@@ -114,7 +412,7 @@ class ConnectionManager:
                 del self.admins[k]
                 return
 
-    async def broadcast_to_admins(self, data: dict):
+    async def broadcast_to_admins_local(self, data: dict):
         msg = json.dumps({**data, "timestamp": int(time.time() * 1000)}, ensure_ascii=False)
         dead = []
         for aid, ws in self.admins.items():
@@ -125,11 +423,28 @@ class ConnectionManager:
         for aid in dead:
             self.admins.pop(aid, None)
 
-    async def send_to_client(self, client_id: str, data: dict) -> bool:
+    async def broadcast_to_admins(self, data: dict):
+        await self.broadcast_to_admins_local(data)
+        if self.redis:
+            await self.publish_command({"type": "BROADCAST_ADMINS", "payload": data})
+
+    async def send_to_client_local(self, client_id: str, data: dict) -> bool:
         ws = self.clients.get(client_id)
         if ws:
             await ws.send_text(json.dumps(data, ensure_ascii=False))
             return True
+        return False
+
+    async def send_to_client(self, client_id: str, data: dict) -> bool:
+        if await self.send_to_client_local(client_id, data):
+            return True
+        info = await self.get_terminal_info(client_id)
+        worker_id = info.get("workerId", "") if info else ""
+        if worker_id:
+            return await self.publish_to_worker(
+                worker_id,
+                {"type": "SEND_TO_CLIENT", "clientId": client_id, "payload": data},
+            )
         return False
 
     async def verify_token(self, token_value: str) -> dict | None:
@@ -192,7 +507,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 role = "client"
                 client_id = cid
                 manager.clients[cid] = websocket
-                manager.client_info[cid] = {
+                await manager._set_terminal_info(cid, {
                     "clientId": cid,
                     "clientName": data.get("clientName", ""),
                     "hostname": data.get("hostname", ""),
@@ -203,7 +518,8 @@ async def websocket_endpoint(websocket: WebSocket):
                     "tokenValue": token_info["tokenValue"],
                     "status": "online",
                     "lastHeartbeat": time.time(),
-                }
+                    "workerId": manager.worker_id,
+                })
                 manager.log_buffers.setdefault(cid, [])
                 manager.execution_results.setdefault(cid, [])
 
@@ -235,7 +551,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
                 # Send current client list
                 clients_list = [
-                    info for info in manager.client_info.values()
+                    info for info in await manager.list_terminal_info()
                     # 返回所有已注册客户端，不按 status 过滤（与旧项目行为一致）
                 ]
                 await websocket.send_text(json.dumps({
@@ -250,8 +566,8 @@ async def websocket_endpoint(websocket: WebSocket):
                 }))
 
             elif msg_type == "HEARTBEAT":
-                if client_id in manager.client_info:
-                    manager.client_info[client_id]["lastHeartbeat"] = time.time()
+                if client_id:
+                    await manager._refresh_terminal_info(client_id, lastHeartbeat=time.time())
                 await websocket.send_text(json.dumps({
                     "type": "HEARTBEAT_ACK",
                     "timestamp": int(time.time() * 1000),
@@ -263,7 +579,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 payload = data.get("data", {})
                 app_id = payload.get("appId", "")
                 app_name = payload.get("appName", "")
-                client_info = manager.client_info.get(target, {})
+                client_info = await manager.get_terminal_info(target) or {}
                 client_name = client_info.get("clientName", "") or client_info.get("hostname", "") or target
 
                 # Create DB execution record
@@ -277,12 +593,12 @@ async def websocket_endpoint(websocket: WebSocket):
                             app_name=app_name,
                             params=payload.get("params"),
                         )
-                        manager.active_executions[target] = execution.id
+                        await manager.set_active_execution(target, execution.id)
                         manager.pending_apps[target] = {
                             "app_id": app_id,
                             "app_name": app_name,
                         }
-                        manager.stop_requests.pop(target, None)
+                        await manager.clear_stop_request(target)
                         payload["executionId"] = str(execution.id)
                 except Exception:
                     pass  # DB write failure shouldn't block the command
@@ -297,9 +613,9 @@ async def websocket_endpoint(websocket: WebSocket):
                 result_data = _get_result_payload(data)
                 exec_id = _parse_execution_id(result_data.get("executionId"))
                 if exec_id is None:
-                    exec_id = manager.active_executions.get(client_id)
+                    exec_id = await manager.get_active_execution(client_id)
                 manager.pending_apps.pop(client_id, None)
-                manager.stop_requests.pop(client_id, None)
+                await manager.clear_stop_request(client_id)
                 success = result_data.get("success", False)
                 result_msg = str(result_data.get("output", ""))[:2000]
                 try:
@@ -308,13 +624,12 @@ async def websocket_endpoint(websocket: WebSocket):
                             latest_running = await get_latest_running_client_execution(session, client_id)
                             if latest_running:
                                 exec_id = latest_running.id
-                        active_exec_id = manager.active_executions.get(client_id)
+                        active_exec_id = await manager.get_active_execution(client_id)
                         if active_exec_id == exec_id:
-                            manager.active_executions.pop(client_id, None)
+                            await manager.pop_active_execution(client_id)
                         if exec_id:
-                            was_stopped = exec_id in manager.stopped_execution_ids
+                            was_stopped = await manager.consume_stopped_execution(exec_id)
                             if was_stopped:
-                                manager.stopped_execution_ids.discard(exec_id)
                                 success = False
                                 result_msg = "Execution was stopped manually from the admin console."
                             await finish_client_execution(
@@ -333,12 +648,18 @@ async def websocket_endpoint(websocket: WebSocket):
 
             elif msg_type == "LOG" and role == "client":
                 # Real-time broadcast only — LOG_SYNC handles buffer
-                if client_id in manager.client_info:
-                    manager.client_info[client_id]["lastLogTime"] = time.time()
+                if client_id:
+                    await manager._refresh_terminal_info(client_id, lastLogTime=time.time())
                 # Persist single log to active execution
-                exec_id = manager.active_executions.get(client_id)
+                exec_id = await manager.get_active_execution(client_id)
+                msg = data.get("message", "")
+                await manager.append_log_buffer(client_id, [{
+                    "timestamp": int(time.time() * 1000),
+                    "level": data.get("level", "info"),
+                    "message": msg,
+                    "clientId": client_id,
+                }])
                 if exec_id:
-                    msg = data.get("message", "")
                     try:
                         async with AsyncSessionLocal() as session:
                             await append_execution_logs(session, exec_id, [msg])
@@ -357,20 +678,13 @@ async def websocket_endpoint(websocket: WebSocket):
 
             elif msg_type == "LOG_SYNC" and role == "client":
                 # Bulk log sync from terminal
-                if client_id in manager.client_info:
-                    manager.client_info[client_id]["lastLogTime"] = time.time()
+                if client_id:
+                    await manager._refresh_terminal_info(client_id, lastLogTime=time.time())
                 logs = data.get("logs", [])
-                buf = manager.log_buffers.setdefault(client_id, [])
-                for entry in logs:
-                    if isinstance(entry, str):
-                        entry = {"message": entry}
-                    entry["clientId"] = client_id
-                    buf.append(entry)
-                if len(buf) > 1000:
-                    buf[:] = buf[-1000:]
+                await manager.append_log_buffer(client_id, logs)
 
                 # Persist log strings to DB
-                exec_id = manager.active_executions.get(client_id)
+                exec_id = await manager.get_active_execution(client_id)
                 if exec_id:
                     messages = [
                         e.get("message", "") if isinstance(e, dict) else str(e)
@@ -400,10 +714,10 @@ async def websocket_endpoint(websocket: WebSocket):
 
             elif msg_type == "STOP_CLIENT" and role == "admin":
                 target = data.get("clientId", "")
-                manager.stop_requests[target] = int(time.time() * 1000)
-                active_exec_id = manager.active_executions.get(target)
+                await manager.set_stop_request(target)
+                active_exec_id = await manager.get_active_execution(target)
                 if active_exec_id is not None:
-                    manager.stopped_execution_ids.add(active_exec_id)
+                    await manager.add_stopped_execution(active_exec_id)
                 await manager.send_to_client(target, {
                     "type": "STOP_CLIENT",
                     "timestamp": int(time.time() * 1000),
@@ -443,14 +757,17 @@ async def websocket_endpoint(websocket: WebSocket):
             elif msg_type == "ENGINE_STATUS" and role == "client":
                 # 兼容旧格式 payload.{status} 和新格式 status.{status}
                 engine_status = data.get("payload", data.get("status", data.get("data", {})))
-                if client_id in manager.client_info:
-                    manager.client_info[client_id]["engineStatus"] = engine_status
-                    manager.client_info[client_id]["lastHeartbeat"] = time.time()
+                if client_id:
+                    await manager._refresh_terminal_info(
+                        client_id,
+                        engineStatus=engine_status,
+                        lastHeartbeat=time.time(),
+                    )
                 status_value = ""
                 if isinstance(engine_status, dict):
                     status_value = str(engine_status.get("status", "")).lower()
                 if status_value == "idle" and client_id:
-                    exec_id = manager.active_executions.pop(client_id, None)
+                    exec_id = await manager.pop_active_execution(client_id)
                     manager.pending_apps.pop(client_id, None)
                     try:
                         async with AsyncSessionLocal() as session:
@@ -460,8 +777,8 @@ async def websocket_endpoint(websocket: WebSocket):
                                     exec_id = latest_running.id
                             if exec_id:
                                 stop_requested = (
-                                    exec_id in manager.stopped_execution_ids
-                                    or manager.stop_requests.get(client_id) is not None
+                                    await manager.consume_stopped_execution(exec_id)
+                                    or await manager.get_stop_request(client_id) is not None
                                 )
                                 await finish_client_execution(
                                     session=session,
@@ -499,7 +816,7 @@ async def websocket_endpoint(websocket: WebSocket):
 async def get_terminals():
     """List all online terminal clients."""
     return [
-        info for info in manager.client_info.values()
+        info for info in await manager.list_terminal_info()
         # 返回所有已注册客户端，不按 status 过滤（与旧项目行为一致）
     ]
 
@@ -513,7 +830,7 @@ async def get_logs(client_id: str):
             ClientLogEntry.model_validate(entry)
             if isinstance(entry, dict)
             else ClientLogEntry(message=str(entry), clientId=client_id)
-            for entry in manager.log_buffers.get(client_id, [])[-500:]
+            for entry in await manager.get_log_buffer(client_id)
         ],
     }
 
@@ -522,11 +839,11 @@ async def get_logs(client_id: str):
 async def dispatch_command(data: DispatchCommandIn):
     """Dispatch a command to a terminal client."""
     client_id = data.clientId
-    if not client_id or client_id not in manager.clients:
+    client_info = await manager.get_terminal_info(client_id) if client_id else None
+    if not client_id or not client_info:
         return {"success": False, "error": "Client not found"}
     app_id = data.appId
     app_name = data.appName
-    client_info = manager.client_info.get(client_id, {})
     client_name = client_info.get("clientName", "") or client_info.get("hostname", "") or client_id
 
     # Create DB execution record
@@ -540,7 +857,7 @@ async def dispatch_command(data: DispatchCommandIn):
                 app_name=app_name,
                 params=data.params,
             )
-            manager.active_executions[client_id] = execution.id
+            await manager.set_active_execution(client_id, execution.id)
             manager.pending_apps[client_id] = {
                 "app_id": app_id,
                 "app_name": app_name,
@@ -549,7 +866,7 @@ async def dispatch_command(data: DispatchCommandIn):
     except Exception:
         db_execution_id = ""
 
-    await manager.send_to_client(client_id, {
+    sent = await manager.send_to_client(client_id, {
         "type": "CMD_START",
         "data": {
             "appId": app_id,
@@ -559,6 +876,8 @@ async def dispatch_command(data: DispatchCommandIn):
         },
         "timestamp": int(time.time() * 1000),
     })
+    if not sent:
+        return {"success": False, "error": "Client not reachable"}
     return {"success": True}
 
 
@@ -567,21 +886,16 @@ async def kick_by_token(data: KickByTokenIn):
     """Internal: kick all clients using a specific token."""
     token_value = data.token
     kicked = []
-    for cid, info in list(manager.client_info.items()):
+    for info in await manager.list_terminal_info():
+        cid = info.get("clientId", "")
         if info.get("tokenValue") == token_value:
-            ws = manager.clients.get(cid)
-            if ws:
-                try:
-                    await ws.send_text(json.dumps({
-                        "type": "STOP_CLIENT",
-                        "message": "令牌已被禁用",
-                        "timestamp": int(time.time() * 1000),
-                    }))
-                    await ws.close()
-                except Exception:
-                    pass
+            await manager.send_to_client(cid, {
+                "type": "STOP_CLIENT",
+                "message": "令牌已被禁用",
+                "timestamp": int(time.time() * 1000),
+            })
             manager.clients.pop(cid, None)
-            manager.client_info.pop(cid, None)
+            await manager._remove_terminal_info(cid)
             manager.log_buffers.pop(cid, None)
             kicked.append(cid)
     return {"success": True, "kicked": kicked}
@@ -620,13 +934,42 @@ async def get_client_executions(
 
 @router.get(
     "/remote/executions/{execution_id}/logs",
-    response_model=list[ClientExecutionLogPublic],
+    response_model=ClientExecutionLogWindowResponse,
 )
-async def get_client_execution_logs_endpoint(execution_id: int):
-    """Get logs for a specific execution."""
+async def get_client_execution_logs_endpoint(
+    execution_id: int,
+    skip: int | None = None,
+    limit: int = 500,
+):
+    """Get a log window for a specific execution."""
     async with AsyncSessionLocal() as session:
-        logs = await get_client_execution_logs(session, execution_id)
-        return [
+        total = await count_client_execution_logs(session, execution_id)
+        normalized_limit = max(1, min(limit, 500))
+        if total == 0:
+            return ClientExecutionLogWindowResponse(
+                logs=[],
+                total=0,
+                window_start=0,
+                window_end=0,
+                has_more_before=False,
+                has_more_after=False,
+            )
+
+        normalized_skip = (
+            max(0, total - normalized_limit)
+            if skip is None
+            else max(0, skip)
+        )
+        if normalized_skip >= total:
+            normalized_skip = max(0, total - normalized_limit)
+
+        logs = await get_client_execution_logs(
+            session,
+            execution_id,
+            skip=normalized_skip,
+            limit=normalized_limit,
+        )
+        items = [
             ClientExecutionLogPublic(
                 id=l.id,
                 execution_id=l.execution_id,
@@ -635,6 +978,50 @@ async def get_client_execution_logs_endpoint(execution_id: int):
             )
             for l in logs
         ]
+        window_start = normalized_skip
+        window_end = normalized_skip + len(items)
+        return ClientExecutionLogWindowResponse(
+            logs=items,
+            total=total,
+            window_start=window_start,
+            window_end=window_end,
+            has_more_before=window_start > 0,
+            has_more_after=window_end < total,
+        )
+
+
+@router.get(
+    "/remote/executions/{execution_id}/logs/search",
+    response_model=ClientExecutionLogSearchResponse,
+)
+async def search_client_execution_logs_endpoint(
+    execution_id: int,
+    query: str,
+    limit: int = 200,
+):
+    """Search all logs for a specific execution."""
+    async with AsyncSessionLocal() as session:
+        total_logs = await count_client_execution_logs(session, execution_id)
+        total_matches, matches = await search_client_execution_logs(
+            session,
+            execution_id,
+            query,
+            limit=max(1, min(limit, 500)),
+        )
+        return ClientExecutionLogSearchResponse(
+            query=query,
+            total_logs=total_logs,
+            total_matches=total_matches,
+            matches=[
+                ClientExecutionLogSearchMatch(
+                    id=log_id,
+                    execution_id=match_execution_id,
+                    position=position,
+                    created_at=created_at,
+                )
+                for position, log_id, match_execution_id, created_at in matches
+            ],
+        )
 
 
 @router.delete(

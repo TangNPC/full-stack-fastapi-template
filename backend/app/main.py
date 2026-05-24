@@ -6,6 +6,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from app.api.main import api_router
 from app.core.config import settings
+from app.ws.router import manager, router as ws_router
 
 
 def custom_generate_unique_id(route: APIRoute) -> str:
@@ -16,7 +17,9 @@ def custom_generate_unique_id(route: APIRoute) -> str:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    await manager.startup()
     yield
+    await manager.shutdown()
 
 
 app = FastAPI(
@@ -51,6 +54,4 @@ if settings.all_cors_origins:
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
-# WebSocket + remote terminal endpoints
-from app.ws.router import router as ws_router
 app.include_router(ws_router, prefix=settings.API_V1_STR)

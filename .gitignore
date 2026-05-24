@@ -52,6 +52,7 @@ package-lock.json
 # Client config (contains tokens)
 .config_rebuild.json
 client/xbot_client.log
+client/.pending_messages.jsonl
 
 # Local backups / dumps / temp files
 *.bak
@@ -64,3 +65,4 @@ client/xbot_client.log
 
 # Local AI / agent notes
 CLAUDE.md
+scripts/deploy-remote.env

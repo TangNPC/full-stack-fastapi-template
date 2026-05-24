@@ -2,6 +2,9 @@
 
 ## Docker Compose
 
+Before starting local development, copy `.env.local.example` to `.env`.
+This keeps local API/database settings separate from production.
+
 * Start the local stack with Docker Compose:
 
 ```bash
@@ -126,6 +129,13 @@ docker compose watch
 ## The .env file
 
 The `.env` file is the one that contains all your configurations, generated keys and passwords, etc.
+
+For this project, prefer:
+
+- `.env.local.example` -> local development
+- `.env.production.example` -> production/staging deployment
+
+Avoid reusing a production-flavored `.env` locally, especially if it contains a remote `VITE_API_URL`.
 
 Depending on your workflow, you could want to exclude it from Git, for example if your project is public. In that case, you would have to make sure to set up a way for your CI tools to obtain it while building or deploying your project.
 

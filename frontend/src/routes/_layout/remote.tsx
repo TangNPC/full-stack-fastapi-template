@@ -79,8 +79,11 @@ import { useAdminWebSocket } from "@/hooks/useAdminWebSocket"
 import useCustomToast from "@/hooks/useCustomToast"
 import { requirePermission } from "@/lib/route-permissions"
 import { cn } from "@/lib/utils"
+import { startTransition } from "react"
 
 const POLL_INTERVAL = 5000
+const HISTORY_LOG_PAGE_SIZE = 500
+const HISTORY_LOG_REFRESH_INTERVAL = 3000
 
 function formatDateTime(value: string | null | undefined) {
   if (!value) return "-"
@@ -109,6 +112,37 @@ function formatParams(params: Record<string, unknown> | undefined) {
 
 type ClientExecution = ClientExecutionPublic
 type ClientExecutionLog = ClientExecutionLogPublic
+type ClientExecutionLogWindow = {
+  logs: ClientExecutionLog[]
+  total: number
+  window_start: number
+  window_end: number
+  has_more_before: boolean
+  has_more_after: boolean
+}
+type ClientExecutionLogSearchMatch = {
+  id: number
+  execution_id: number
+  position: number
+  created_at?: string | null
+}
+type ClientExecutionLogSearchResponse = {
+  query: string
+  total_logs: number
+  total_matches: number
+  matches: ClientExecutionLogSearchMatch[]
+}
+
+type ShadowBotResult = {
+  success?: boolean
+  message?: string
+  robotName?: string
+  logSize?: string
+  lastLog?: string
+  exitCode?: number
+  taskLog?: string
+  error?: string
+}
 
 function getExecutionStatusVariant(status: string) {
   switch (status) {
@@ -128,6 +162,128 @@ function getTerminalDisplayName(terminal: any) {
     terminal.hostname ||
     terminal.clientId ||
     terminal.id
+  )
+}
+
+function parseShadowBotResult(value: string | null | undefined) {
+  if (!value) return null
+  try {
+    const parsed = JSON.parse(value) as ShadowBotResult
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      ("success" in parsed || "exitCode" in parsed || "taskLog" in parsed)
+    ) {
+      return parsed
+    }
+  } catch {}
+  return null
+}
+
+async function fetchExecutionLogWindow(
+  executionId: number,
+  skip?: number,
+  limit = HISTORY_LOG_PAGE_SIZE,
+): Promise<ClientExecutionLogWindow> {
+  const token = localStorage.getItem("access_token") || ""
+  const apiBase = import.meta.env.VITE_API_URL || window.location.origin
+  const url = new URL(
+    `/api/v1/remote/executions/${executionId}/logs`,
+    apiBase,
+  )
+  url.searchParams.set("limit", String(limit))
+  if (typeof skip === "number") {
+    url.searchParams.set("skip", String(skip))
+  }
+
+  const response = await fetch(url.toString(), {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  })
+  if (!response.ok) {
+    throw new Error(`加载日志失败 (${response.status})`)
+  }
+  return (await response.json()) as ClientExecutionLogWindow
+}
+
+async function searchExecutionLogs(
+  executionId: number,
+  query: string,
+): Promise<ClientExecutionLogSearchResponse> {
+  const token = localStorage.getItem("access_token") || ""
+  const apiBase = import.meta.env.VITE_API_URL || window.location.origin
+  const url = new URL(
+    `/api/v1/remote/executions/${executionId}/logs/search`,
+    apiBase,
+  )
+  url.searchParams.set("query", query)
+  url.searchParams.set("limit", "200")
+
+  const response = await fetch(url.toString(), {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  })
+  if (!response.ok) {
+    throw new Error(`搜索日志失败 (${response.status})`)
+  }
+  return (await response.json()) as ClientExecutionLogSearchResponse
+}
+
+function ExecutionResultCell({
+  execution,
+}: {
+  execution: ClientExecution
+}) {
+  const rawResult = execution.result_message || execution.extra_info || ""
+  const parsed = parseShadowBotResult(rawResult)
+
+  if (!parsed) {
+    return (
+      <div
+        className="truncate text-xs text-muted-foreground"
+        title={rawResult || "-"}
+      >
+        {rawResult || "-"}
+      </div>
+    )
+  }
+
+  const isSuccess = parsed.success !== false
+  const summary =
+    parsed.error ||
+    parsed.taskLog ||
+    parsed.message ||
+    (isSuccess ? "执行完成" : "执行失败")
+  const meta = [
+    parsed.exitCode !== undefined ? `exitCode=${parsed.exitCode}` : null,
+    parsed.logSize ? `日志 ${parsed.logSize}` : null,
+    parsed.robotName && parsed.robotName !== "-" ? parsed.robotName : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  const title = [summary, meta, parsed.lastLog, rawResult].filter(Boolean).join("\n")
+
+  return (
+    <div
+      className="flex min-w-0 items-center gap-2 text-xs leading-5"
+      title={title}
+    >
+      <span
+        className={cn(
+          "size-2 shrink-0 rounded-full",
+          isSuccess ? "bg-emerald-500" : "bg-destructive",
+        )}
+      />
+      <span className="shrink-0 text-muted-foreground">
+        {isSuccess ? "成功" : "失败"}
+      </span>
+      <span
+        className={cn(
+          "truncate",
+          isSuccess ? "text-muted-foreground" : "font-medium text-destructive",
+        )}
+      >
+        {summary}
+      </span>
+    </div>
   )
 }
 
@@ -682,6 +838,27 @@ function Remote() {
   const [historySearch, setHistorySearch] = useState("")
   const [historyExecution, setHistoryExecution] =
     useState<ClientExecution | null>(null)
+  const [historyLogWindow, setHistoryLogWindow] =
+    useState<ClientExecutionLogWindow | null>(null)
+  const [historyLogError, setHistoryLogError] = useState<string | null>(null)
+  const [historyLogSearchQuery, setHistoryLogSearchQuery] = useState("")
+  const [historyLogSearchMatches, setHistoryLogSearchMatches] = useState<
+    ClientExecutionLogSearchMatch[]
+  >([])
+  const [historyLogSearchTotalMatches, setHistoryLogSearchTotalMatches] =
+    useState(0)
+  const [historyLogSearchTotalLogs, setHistoryLogSearchTotalLogs] = useState(0)
+  const [historyLogSearchActiveIndex, setHistoryLogSearchActiveIndex] =
+    useState(0)
+  const [historyLogSearchLoading, setHistoryLogSearchLoading] = useState(false)
+  const [historyLogLoading, setHistoryLogLoading] = useState(false)
+  const [historyLogLoadingBefore, setHistoryLogLoadingBefore] = useState(false)
+  const [historyLogLoadingAfter, setHistoryLogLoadingAfter] = useState(false)
+  const lastLoadedHistoryExecutionRef = useRef<number | null>(null)
+  const historyLogPrefetchRef = useRef<Map<number, ClientExecutionLogWindow>>(
+    new Map(),
+  )
+  const pendingHistoryMatchPositionRef = useRef<number | null>(null)
 
   const { data: terminals, refetch: refetchTerminals } = useQuery<any[]>({
     queryKey: ["terminals"],
@@ -722,20 +899,6 @@ function Remote() {
     refetchInterval: POLL_INTERVAL,
   })
 
-  const {
-    data: executionLogEntries = [],
-    isLoading: historyLogLoading,
-    refetch: refetchHistoryLogs,
-  } = useQuery<ClientExecutionLog[]>({
-    queryKey: ["client-execution-logs", historyExecution?.id],
-    queryFn: () =>
-      DefaultService.getClientExecutionLogsEndpoint({
-        executionId: historyExecution!.id,
-      }),
-    enabled: !!historyExecution,
-    refetchInterval: historyExecution ? 3000 : false,
-  })
-
   const deleteExecutionMutation = useMutation({
     mutationFn: (executionId: number) =>
       DefaultService.deleteClientExecutionEndpoint({ executionId }),
@@ -752,7 +915,7 @@ function Remote() {
     },
   })
 
-  const historyLogs = executionLogEntries.map((entry) => entry.message)
+  const historyLogs = historyLogWindow?.logs.map((entry) => entry.message) ?? []
 
   const handleStop = (clientId: string) => {
     send({ type: "STOP_CLIENT", clientId })
@@ -767,6 +930,15 @@ function Remote() {
   const dialogSubtitle = isHistoryDialogOpen
     ? `${historyExecution.client_name || historyExecution.client_id} / ${historyExecution.app_name || historyExecution.app_id || "-"}`
     : `${liveLogClientName} / ${(liveLogClientId || "").slice(0, 8)}...`
+  const activeHistoryMatchPosition =
+    historyLogSearchMatches[historyLogSearchActiveIndex]?.position ?? null
+  const activeHistoryMatchLocalIndex =
+    activeHistoryMatchPosition != null &&
+    historyLogWindow &&
+    activeHistoryMatchPosition >= historyLogWindow.window_start &&
+    activeHistoryMatchPosition < historyLogWindow.window_end
+      ? activeHistoryMatchPosition - historyLogWindow.window_start
+      : null
   const dialogLogs = isHistoryDialogOpen ? historyLogs : liveLogs
   const dialogLoading = isHistoryDialogOpen ? historyLogLoading : liveLogLoading
   const normalizedHistorySearch = historySearch.trim().toLowerCase()
@@ -788,26 +960,282 @@ function Remote() {
       })
     : executions
 
+  const loadHistoryLogWindow = useCallback(
+    async (
+      executionId: number,
+      skip?: number,
+      options?: { background?: boolean },
+    ) => {
+      const background = options?.background === true
+      if (!background) {
+        setHistoryLogLoading(true)
+      }
+      setHistoryLogError(null)
+      try {
+        const prefetched =
+          skip == null ? historyLogPrefetchRef.current.get(executionId) : undefined
+        const windowData =
+          prefetched ?? (await fetchExecutionLogWindow(executionId, skip))
+        if (prefetched) {
+          historyLogPrefetchRef.current.delete(executionId)
+        }
+        setHistoryLogWindow(windowData)
+      } catch (error) {
+        setHistoryLogWindow(null)
+        const message =
+          error instanceof Error ? error.message : "加载历史日志失败"
+        setHistoryLogError(message)
+        toast.showErrorToast(message)
+      } finally {
+        if (!background) {
+          setHistoryLogLoading(false)
+        }
+      }
+    },
+    [toast],
+  )
+
+  const prefetchHistoryLogWindow = useCallback((executionId: number) => {
+    if (historyLogPrefetchRef.current.has(executionId)) {
+      return
+    }
+    void fetchExecutionLogWindow(executionId)
+      .then((windowData) => {
+        historyLogPrefetchRef.current.set(executionId, windowData)
+      })
+      .catch(() => {
+        historyLogPrefetchRef.current.delete(executionId)
+      })
+  }, [])
+
+  const loadOlderHistoryLogs = useCallback(async () => {
+    if (
+      !historyExecution ||
+      !historyLogWindow?.has_more_before ||
+      historyLogLoadingBefore
+    ) {
+      return
+    }
+
+    setHistoryLogLoadingBefore(true)
+    try {
+      const nextSkip = Math.max(
+        0,
+        historyLogWindow.window_start - HISTORY_LOG_PAGE_SIZE,
+      )
+      const windowData = await fetchExecutionLogWindow(
+        historyExecution.id,
+        nextSkip,
+      )
+      setHistoryLogWindow(windowData)
+      setHistoryLogError(null)
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "加载更早日志失败"
+      setHistoryLogError(message)
+      toast.showErrorToast(message)
+    } finally {
+      setHistoryLogLoadingBefore(false)
+    }
+  }, [historyExecution, historyLogLoadingBefore, historyLogWindow, toast])
+
+  const loadNewerHistoryLogs = useCallback(async () => {
+    if (
+      !historyExecution ||
+      !historyLogWindow?.has_more_after ||
+      historyLogLoadingAfter
+    ) {
+      return
+    }
+
+    setHistoryLogLoadingAfter(true)
+    try {
+      const windowData = await fetchExecutionLogWindow(
+        historyExecution.id,
+        historyLogWindow.window_end,
+      )
+      setHistoryLogWindow(windowData)
+      setHistoryLogError(null)
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "加载更新日志失败"
+      setHistoryLogError(message)
+      toast.showErrorToast(message)
+    } finally {
+      setHistoryLogLoadingAfter(false)
+    }
+  }, [historyExecution, historyLogLoadingAfter, historyLogWindow, toast])
+
+  const jumpToHistoryMatch = useCallback(
+    async (matchIndex: number, totalLogsOverride?: number) => {
+      const match = historyLogSearchMatches[matchIndex]
+      if (!historyExecution || !match) {
+        return
+      }
+
+      setHistoryLogSearchActiveIndex(matchIndex)
+      pendingHistoryMatchPositionRef.current = match.position
+      const totalLogs =
+        totalLogsOverride ||
+        historyLogSearchTotalLogs ||
+        historyLogWindow?.total ||
+        0
+
+      const targetStart = Math.max(
+        0,
+        Math.min(
+          match.position - Math.floor(HISTORY_LOG_PAGE_SIZE / 2),
+          Math.max(0, totalLogs - HISTORY_LOG_PAGE_SIZE),
+        ),
+      )
+      await loadHistoryLogWindow(historyExecution.id, targetStart)
+    },
+    [
+      historyExecution,
+      historyLogSearchMatches,
+      historyLogSearchTotalLogs,
+      historyLogWindow?.total,
+      loadHistoryLogWindow,
+    ],
+  )
+
+  const moveHistoryMatch = useCallback(
+    async (direction: 1 | -1) => {
+      if (historyLogSearchMatches.length === 0) return
+      const next =
+        direction === 1
+          ? (historyLogSearchActiveIndex + 1) % historyLogSearchMatches.length
+          : (historyLogSearchActiveIndex - 1 + historyLogSearchMatches.length) %
+            historyLogSearchMatches.length
+      await jumpToHistoryMatch(next)
+    },
+    [historyLogSearchActiveIndex, historyLogSearchMatches.length, jumpToHistoryMatch],
+  )
+
+  const performHistoryLogSearch = useCallback(
+    async (query: string) => {
+      setHistoryLogSearchQuery(query)
+      const keyword = query.trim()
+      if (!historyExecution || !keyword) {
+        setHistoryLogSearchMatches([])
+        setHistoryLogSearchTotalLogs(0)
+        setHistoryLogSearchTotalMatches(0)
+        setHistoryLogSearchActiveIndex(0)
+        pendingHistoryMatchPositionRef.current = null
+        return
+      }
+
+      setHistoryLogSearchLoading(true)
+      try {
+        const result = await searchExecutionLogs(historyExecution.id, keyword)
+        setHistoryLogSearchMatches(result.matches)
+        setHistoryLogSearchTotalLogs(result.total_logs)
+        setHistoryLogSearchTotalMatches(result.total_matches)
+        setHistoryLogSearchActiveIndex(0)
+        if (result.matches.length > 0) {
+          await jumpToHistoryMatch(0, result.total_logs)
+        } else {
+          pendingHistoryMatchPositionRef.current = null
+        }
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "搜索日志失败"
+        toast.showErrorToast(message)
+      } finally {
+        setHistoryLogSearchLoading(false)
+      }
+    },
+    [historyExecution, jumpToHistoryMatch, toast],
+  )
+
   const handleRefresh = () => {
     void refetchTerminals()
     if (liveLogClientId) void refetchLiveLogs()
-    if (historyExecution) void refetchHistoryLogs()
+    if (historyExecution) {
+      void loadHistoryLogWindow(
+        historyExecution.id,
+        historyLogWindow?.window_start,
+      )
+    }
   }
 
   useEffect(() => {
     const unsubscribeCmdResult = onMessage("CMD_RESULT", () => {
       void queryClient.invalidateQueries({ queryKey: ["client-executions"] })
       if (historyExecution) {
-        void queryClient.invalidateQueries({
-          queryKey: ["client-execution-logs", historyExecution.id],
-        })
+        const isViewingLatestWindow =
+          historyLogWindow == null || historyLogWindow.has_more_after === false
+        if (isViewingLatestWindow) {
+          void loadHistoryLogWindow(historyExecution.id)
+        }
       }
     })
 
     return () => {
       unsubscribeCmdResult()
     }
-  }, [historyExecution, onMessage, queryClient])
+  }, [historyExecution, historyLogWindow, loadHistoryLogWindow, onMessage, queryClient])
+
+  useEffect(() => {
+    if (!historyExecution) {
+      setHistoryLogWindow(null)
+      setHistoryLogError(null)
+      setHistoryLogSearchQuery("")
+      setHistoryLogSearchMatches([])
+      setHistoryLogSearchTotalLogs(0)
+      setHistoryLogSearchTotalMatches(0)
+      setHistoryLogSearchActiveIndex(0)
+      setHistoryLogSearchLoading(false)
+      setHistoryLogLoading(false)
+      setHistoryLogLoadingBefore(false)
+      setHistoryLogLoadingAfter(false)
+      lastLoadedHistoryExecutionRef.current = null
+      pendingHistoryMatchPositionRef.current = null
+      return
+    }
+    if (lastLoadedHistoryExecutionRef.current === historyExecution.id) {
+      return
+    }
+    setHistoryLogWindow(null)
+    setHistoryLogError(null)
+    lastLoadedHistoryExecutionRef.current = historyExecution.id
+    void loadHistoryLogWindow(historyExecution.id)
+  }, [historyExecution, loadHistoryLogWindow])
+
+  useEffect(() => {
+    if (
+      !historyExecution ||
+      !isHistoryDialogOpen ||
+      historyLogLoading ||
+      historyLogLoadingBefore ||
+      historyLogLoadingAfter ||
+      historyLogSearchLoading ||
+      historyLogSearchQuery.trim() ||
+      historyLogWindow?.has_more_after
+    ) {
+      return
+    }
+
+    const timer = window.setInterval(() => {
+      void loadHistoryLogWindow(historyExecution.id, undefined, {
+        background: true,
+      })
+    }, HISTORY_LOG_REFRESH_INTERVAL)
+
+    return () => {
+      window.clearInterval(timer)
+    }
+  }, [
+    historyExecution,
+    historyLogLoading,
+    historyLogLoadingAfter,
+    historyLogLoadingBefore,
+    historyLogSearchLoading,
+    historyLogSearchQuery,
+    historyLogWindow?.has_more_after,
+    isHistoryDialogOpen,
+    loadHistoryLogWindow,
+  ])
 
   return (
     <div className="flex flex-col gap-6">
@@ -1094,18 +1522,7 @@ function Remote() {
                       </TableCell>
 
                       <TableCell className="max-w-xs py-2.5">
-                        <div
-                          className="truncate text-xs text-muted-foreground"
-                          title={
-                            execution.result_message ||
-                            execution.extra_info ||
-                            "-"
-                          }
-                        >
-                          {execution.result_message ||
-                            execution.extra_info ||
-                            "-"}
-                        </div>
+                        <ExecutionResultCell execution={execution} />
                       </TableCell>
 
                       <TableCell className={cn("py-2.5 text-right", stickyActionCellClass)}>
@@ -1113,11 +1530,16 @@ function Remote() {
                           <Button
                             variant="ghost"
                             size="sm"
+                            onMouseEnter={() =>
+                              prefetchHistoryLogWindow(execution.id)
+                            }
                             onClick={(event) => {
                               event.stopPropagation()
                               setLiveLogClientId(null)
                               setLiveLogClientName("")
-                              setHistoryExecution(execution)
+                              startTransition(() => {
+                                setHistoryExecution(execution)
+                              })
                             }}
                           >
                             查看日志
@@ -1163,12 +1585,66 @@ function Remote() {
             setLiveLogClientId(null)
             setLiveLogClientName("")
             setHistoryExecution(null)
+            setHistoryLogWindow(null)
           }
         }}
         title={dialogTitle}
         subtitle={dialogSubtitle}
-        logs={dialogLogs}
+        logs={
+          isHistoryDialogOpen && historyLogError
+            ? [`[ERROR] ${historyLogError}`]
+            : dialogLogs
+        }
         isLoading={dialogLoading}
+        searchQuery={isHistoryDialogOpen ? historyLogSearchQuery : ""}
+        searchPlaceholder={
+          isHistoryDialogOpen ? "搜索全部历史日志..." : "搜索当前日志窗口..."
+        }
+        searchResultText={
+          isHistoryDialogOpen && historyLogSearchQuery.trim()
+            ? historyLogSearchTotalMatches === 0
+              ? "0"
+              : historyLogSearchTotalMatches > historyLogSearchMatches.length
+                ? `${historyLogSearchActiveIndex + 1}/${historyLogSearchMatches.length} · 共${historyLogSearchTotalMatches}`
+                : `${historyLogSearchActiveIndex + 1}/${historyLogSearchTotalMatches}`
+            : undefined
+        }
+        searchCanNavigate={
+          isHistoryDialogOpen && historyLogSearchMatches.length > 0
+        }
+        isSearching={
+          isHistoryDialogOpen && historyLogSearchLoading
+        }
+        highlightedIndex={isHistoryDialogOpen ? activeHistoryMatchLocalIndex : null}
+        onSearchChange={(value) => {
+          if (isHistoryDialogOpen) {
+            void performHistoryLogSearch(value)
+          }
+        }}
+        onSearchNext={() => {
+          if (isHistoryDialogOpen) {
+            void moveHistoryMatch(1)
+          }
+        }}
+        onSearchPrev={() => {
+          if (isHistoryDialogOpen) {
+            void moveHistoryMatch(-1)
+          }
+        }}
+        hasMoreBefore={isHistoryDialogOpen && !!historyLogWindow?.has_more_before}
+        hasMoreAfter={isHistoryDialogOpen && !!historyLogWindow?.has_more_after}
+        isLoadingMoreBefore={historyLogLoadingBefore}
+        isLoadingMoreAfter={historyLogLoadingAfter}
+        onLoadMoreBefore={() => {
+          if (isHistoryDialogOpen) {
+            void loadOlderHistoryLogs()
+          }
+        }}
+        onLoadMoreAfter={() => {
+          if (isHistoryDialogOpen) {
+            void loadNewerHistoryLogs()
+          }
+        }}
       />
 
       <AlertDialog open={!!stopTarget} onOpenChange={() => setStopTarget(null)}>

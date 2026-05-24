@@ -143,7 +143,7 @@ async def get_client_execution_logs(
     query = (
         select(ClientExecutionLog)
         .where(ClientExecutionLog.execution_id == execution_id)
-        .order_by(ClientExecutionLog.created_at.asc())
+        .order_by(ClientExecutionLog.created_at.asc(), ClientExecutionLog.id.asc())
     )
     if execution.started_at:
         query = query.where(ClientExecutionLog.created_at >= execution.started_at)
@@ -152,6 +152,92 @@ async def get_client_execution_logs(
 
     result = await session.execute(query.offset(skip).limit(limit))
     return list(result.scalars().all())
+
+
+async def count_client_execution_logs(
+    session: AsyncSession,
+    execution_id: int,
+) -> int:
+    """Count logs for a client execution within its active time range."""
+    execution = await session.get(ClientExecution, execution_id)
+    if not execution:
+        return 0
+
+    query = select(func.count()).select_from(ClientExecutionLog).where(
+        ClientExecutionLog.execution_id == execution_id
+    )
+    if execution.started_at:
+        query = query.where(ClientExecutionLog.created_at >= execution.started_at)
+    if execution.finished_at:
+        query = query.where(ClientExecutionLog.created_at <= execution.finished_at)
+
+    result = await session.execute(query)
+    return int(result.scalar_one() or 0)
+
+
+async def search_client_execution_logs(
+    session: AsyncSession,
+    execution_id: int,
+    query_text: str,
+    limit: int = 200,
+) -> tuple[int, list[tuple[int, int, int, datetime | None]]]:
+    """Search all logs for an execution and return match positions."""
+    keyword = query_text.strip().lower()
+    if not keyword:
+        return 0, []
+
+    execution = await session.get(ClientExecution, execution_id)
+    if not execution:
+        return 0, []
+
+    base_query = select(
+        ClientExecutionLog.id.label("id"),
+        ClientExecutionLog.execution_id.label("execution_id"),
+        ClientExecutionLog.created_at.label("created_at"),
+        ClientExecutionLog.message.label("message"),
+        (
+            func.row_number().over(
+                order_by=(ClientExecutionLog.created_at.asc(), ClientExecutionLog.id.asc())
+            )
+            - 1
+        ).label("position"),
+    ).where(ClientExecutionLog.execution_id == execution_id)
+    if execution.started_at:
+        base_query = base_query.where(ClientExecutionLog.created_at >= execution.started_at)
+    if execution.finished_at:
+        base_query = base_query.where(ClientExecutionLog.created_at <= execution.finished_at)
+
+    ordered_logs = base_query.subquery()
+    match_filter = func.lower(func.coalesce(ordered_logs.c.message, "")).contains(keyword)
+
+    count_result = await session.execute(
+        select(func.count()).select_from(ordered_logs).where(match_filter)
+    )
+    total_matches = int(count_result.scalar_one() or 0)
+    if total_matches == 0:
+        return 0, []
+
+    matches_result = await session.execute(
+        select(
+            ordered_logs.c.position,
+            ordered_logs.c.id,
+            ordered_logs.c.execution_id,
+            ordered_logs.c.created_at,
+        )
+        .where(match_filter)
+        .order_by(ordered_logs.c.position.asc())
+        .limit(limit)
+    )
+    matches = [
+        (
+            int(row.position),
+            int(row.id),
+            int(row.execution_id),
+            row.created_at,
+        )
+        for row in matches_result
+    ]
+    return total_matches, matches
 
 
 async def delete_client_execution(

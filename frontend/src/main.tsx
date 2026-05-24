@@ -21,6 +21,21 @@ OpenAPI.TOKEN = async () => {
   return localStorage.getItem("access_token") || ""
 }
 
+if (import.meta.env.DEV) {
+  const apiBase = import.meta.env.VITE_API_URL || ""
+  if (
+    apiBase &&
+    !apiBase.includes("localhost") &&
+    !apiBase.includes("127.0.0.1") &&
+    !apiBase.includes("backend:8000")
+  ) {
+    console.warn(
+      `[xbot] Development frontend is pointing to a non-local API: ${apiBase}. ` +
+        "If this is unintentional, copy .env.local.example to .env and restart the frontend.",
+    )
+  }
+}
+
 const handleApiError = (error: Error) => {
   if (error instanceof ApiError && [401, 403].includes(error.status)) {
     const hasAccessToken = localStorage.getItem("access_token") !== null

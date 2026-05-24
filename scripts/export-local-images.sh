@@ -5,9 +5,19 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${1:-${ROOT_DIR}/.env}"
 OUTPUT_PATH="${2:-${ROOT_DIR}/release/xbot-images.tar.gz}"
+DEPLOY_MODE="${3:-full}"
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "docker not found in PATH"
+  exit 1
+fi
+
+if ! docker version >/dev/null 2>&1; then
+  cat <<'EOF'
+docker is present in PATH but not usable from this shell.
+If you are running inside WSL, enable Docker Desktop WSL integration for this distro.
+Docker Desktop -> Settings -> Resources -> WSL Integration -> enable this distro
+EOF
   exit 1
 fi
 
@@ -15,6 +25,16 @@ if [[ ! -f "${ENV_FILE}" ]]; then
   echo "env file not found: ${ENV_FILE}"
   exit 1
 fi
+
+case "${DEPLOY_MODE}" in
+  full|backend|frontend)
+    ;;
+  *)
+    echo "invalid deploy mode: ${DEPLOY_MODE}"
+    echo "expected one of: full, backend, frontend"
+    exit 1
+    ;;
+esac
 
 set -a
 source "${ENV_FILE}"
@@ -24,17 +44,27 @@ BACKEND_IMAGE="${DOCKER_IMAGE_BACKEND:-xbot-backend}:${TAG:-latest}"
 FRONTEND_IMAGE="${DOCKER_IMAGE_FRONTEND:-xbot-frontend}:${TAG:-latest}"
 POSTGRES_IMAGE="${POSTGRES_IMAGE:-postgres:18}"
 ADMINER_IMAGE="${ADMINER_IMAGE:-adminer:latest}"
-IMAGES=(
-  "${BACKEND_IMAGE}"
-  "${FRONTEND_IMAGE}"
-  "${POSTGRES_IMAGE}"
-  "${ADMINER_IMAGE}"
-)
+case "${DEPLOY_MODE}" in
+  full)
+    IMAGES=(
+      "${BACKEND_IMAGE}"
+      "${FRONTEND_IMAGE}"
+      "${POSTGRES_IMAGE}"
+      "${ADMINER_IMAGE}"
+    )
+    ;;
+  backend)
+    IMAGES=("${BACKEND_IMAGE}")
+    ;;
+  frontend)
+    IMAGES=("${FRONTEND_IMAGE}")
+    ;;
+esac
 
 mkdir -p "$(dirname "${OUTPUT_PATH}")"
 rm -f "${OUTPUT_PATH}"
 
-echo "Exporting images:"
+echo "Exporting images for mode: ${DEPLOY_MODE}"
 for image in "${IMAGES[@]}"; do
   echo "  - ${image}"
 done

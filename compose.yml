@@ -19,6 +19,13 @@ services:
       - POSTGRES_USER=${POSTGRES_USER?Variable not set}
       - POSTGRES_DB=${POSTGRES_DB?Variable not set}
 
+  redis:
+    image: ${REDIS_IMAGE-docker.m.daocloud.io/redis:7}
+    restart: always
+    command: redis-server --appendonly yes
+    volumes:
+      - app-redis-data:/data
+
   adminer:
     image: ${ADMINER_IMAGE-docker.m.daocloud.io/library/adminer:latest}
     restart: always
@@ -58,6 +65,8 @@ services:
       db:
         condition: service_healthy
         restart: true
+      redis:
+        condition: service_started
     command: bash scripts/prestart.sh
     env_file:
       - .env
@@ -78,6 +87,7 @@ services:
       - POSTGRES_DB=${POSTGRES_DB}
       - POSTGRES_USER=${POSTGRES_USER?Variable not set}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD?Variable not set}
+      - REDIS_URL=${REDIS_URL-redis://redis:6379/0}
       - SENTRY_DSN=${SENTRY_DSN}
 
   backend:
@@ -90,6 +100,8 @@ services:
       db:
         condition: service_healthy
         restart: true
+      redis:
+        condition: service_started
       prestart:
         condition: service_completed_successfully
     env_file:
@@ -111,6 +123,7 @@ services:
       - POSTGRES_DB=${POSTGRES_DB}
       - POSTGRES_USER=${POSTGRES_USER?Variable not set}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD?Variable not set}
+      - REDIS_URL=${REDIS_URL-redis://redis:6379/0}
       - SENTRY_DSN=${SENTRY_DSN}
 
     healthcheck:
@@ -183,6 +196,7 @@ services:
       - traefik.http.routers.${STACK_NAME?Variable not set}-frontend-http.middlewares=https-redirect
 volumes:
   app-db-data:
+  app-redis-data:
 
 networks:
   traefik-public:

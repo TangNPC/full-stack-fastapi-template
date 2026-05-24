@@ -9,6 +9,17 @@ import { Switch } from "@/components/ui/switch"
 import useCustomToast from "@/hooks/useCustomToast"
 import { requirePermission } from "@/lib/route-permissions"
 
+const LEGACY_DEFAULT_WS_URL = "ws://localhost:18081/api/v1/ws"
+
+type RemoteConfig = {
+  serverUrl: string
+  reconnectDelay: number
+  maxReconnectAttempts: number
+  heartbeatInterval: number
+  useWss: boolean
+  enabled: boolean
+}
+
 export const Route = createFileRoute("/_layout/system-settings")({
   component: SystemSettings,
   beforeLoad: async () => {
@@ -17,26 +28,63 @@ export const Route = createFileRoute("/_layout/system-settings")({
   head: () => ({ meta: [{ title: "系统设置 - XbotProject" }] }),
 })
 
+function getDefaultWebSocketUrl() {
+  const apiBase = import.meta.env.VITE_API_URL || ""
+
+  if (apiBase) {
+    try {
+      const url = new URL(apiBase)
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
+      url.pathname = "/api/v1/ws"
+      url.search = ""
+      url.hash = ""
+      return url.toString()
+    } catch {
+      /* fall through to current host */
+    }
+  }
+
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:"
+  return `${protocol}//${window.location.host}/api/v1/ws`
+}
+
+function getDefaultConfig(): RemoteConfig {
+  const serverUrl = getDefaultWebSocketUrl()
+  return {
+    serverUrl,
+    reconnectDelay: 5,
+    maxReconnectAttempts: 10,
+    heartbeatInterval: 30,
+    useWss: serverUrl.startsWith("wss://"),
+    enabled: true,
+  }
+}
+
 function SystemSettings() {
   const toast = useCustomToast()
   const [config, setConfig] = useState(() => {
+    const defaults = getDefaultConfig()
     const saved = localStorage.getItem("xbot_remote_config")
     if (saved) {
       try {
-        return JSON.parse(saved)
+        const parsed = JSON.parse(saved) as Partial<RemoteConfig>
+        const savedServerUrl = parsed.serverUrl || ""
+        const shouldReplaceServerUrl =
+          !savedServerUrl || savedServerUrl === LEGACY_DEFAULT_WS_URL
+        return {
+          ...defaults,
+          ...parsed,
+          serverUrl: shouldReplaceServerUrl
+            ? defaults.serverUrl
+            : savedServerUrl,
+        }
       } catch {
         /* ignore */
       }
     }
-    return {
-      serverUrl: "ws://localhost:18081/api/v1/ws",
-      reconnectDelay: 5,
-      maxReconnectAttempts: 10,
-      heartbeatInterval: 30,
-      useWss: false,
-      enabled: true,
-    }
+    return defaults
   })
+  const defaultServerUrl = getDefaultWebSocketUrl()
 
   const handleSave = () => {
     localStorage.setItem("xbot_remote_config", JSON.stringify(config))
@@ -63,7 +111,7 @@ function SystemSettings() {
               onChange={(e) =>
                 setConfig({ ...config, serverUrl: e.target.value })
               }
-              placeholder="ws://localhost:18081/api/v1/ws"
+              placeholder={defaultServerUrl}
             />
           </div>
           <div className="grid grid-cols-3 gap-4">

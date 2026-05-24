@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = ""
     DB_POOL_SIZE: int = 5
     DB_MAX_OVERFLOW: int = 10
+    REDIS_URL: str = ""
 
     # Superuser
     FIRST_SUPERUSER: str = "admin"

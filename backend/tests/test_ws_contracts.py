@@ -11,6 +11,7 @@ from app.ws.router import (
     get_client_execution_logs_endpoint,
     get_client_executions,
     get_logs,
+    search_client_execution_logs_endpoint,
     get_terminals,
     manager,
 )
@@ -121,10 +122,88 @@ def test_remote_execution_routes_serialize_datetime_with_custom_model() -> None:
     logs = run(get_client_execution_logs_endpoint(execution_id))
 
     execution_payload = executions[0].model_dump(mode="json")
-    log_payload = logs[0].model_dump(mode="json")
+    log_payload = logs.logs[0].model_dump(mode="json")
 
     assert execution_payload["client_id"] == "client-a"
     assert execution_payload["created_at"] == "2026-05-23T08:59:59+0000"
     assert execution_payload["started_at"] == "2026-05-23T09:00:00+0000"
     assert log_payload["message"] == "step-1"
     assert log_payload["created_at"] == "2026-05-23T09:00:30+0000"
+    assert logs.total == 1
+    assert logs.window_start == 0
+    assert logs.window_end == 1
+    assert logs.has_more_before is False
+    assert logs.has_more_after is False
+
+
+def test_get_client_execution_logs_endpoint_returns_latest_window_by_default() -> None:
+    with Session(engine) as session:
+        execution = ClientExecution(
+            client_id="client-b",
+            client_name="终端B",
+            app_id="app-2",
+            app_name="应用B",
+            status="success",
+            started_at=datetime(2026, 5, 23, 10, 0, 0),
+            finished_at=datetime(2026, 5, 23, 10, 30, 0),
+            created_at=datetime(2026, 5, 23, 9, 59, 0),
+        )
+        session.add(execution)
+        session.commit()
+        session.refresh(execution)
+
+        for index in range(600):
+            session.add(
+                ClientExecutionLog(
+                    execution_id=execution.id,
+                    message=f"log-{index}",
+                    created_at=datetime(2026, 5, 23, 10, 0, 0),
+                )
+            )
+        session.commit()
+        execution_id = execution.id
+
+    logs = run(get_client_execution_logs_endpoint(execution_id))
+
+    assert logs.total == 600
+    assert logs.window_start == 100
+    assert logs.window_end == 600
+    assert logs.has_more_before is True
+    assert logs.has_more_after is False
+    assert len(logs.logs) == 500
+    assert logs.logs[0].message == "log-100"
+    assert logs.logs[-1].message == "log-599"
+
+
+def test_search_client_execution_logs_endpoint_returns_global_positions() -> None:
+    with Session(engine) as session:
+        execution = ClientExecution(
+            client_id="client-c",
+            client_name="终端C",
+            app_id="app-3",
+            app_name="应用C",
+            status="success",
+            started_at=datetime(2026, 5, 23, 11, 0, 0),
+            finished_at=datetime(2026, 5, 23, 11, 30, 0),
+            created_at=datetime(2026, 5, 23, 10, 59, 0),
+        )
+        session.add(execution)
+        session.commit()
+        session.refresh(execution)
+
+        for message in ["alpha", "needle-a", "beta", "needle-b", "gamma"]:
+            session.add(
+                ClientExecutionLog(
+                    execution_id=execution.id,
+                    message=message,
+                    created_at=datetime(2026, 5, 23, 11, 0, 0),
+                )
+            )
+        session.commit()
+        execution_id = execution.id
+
+    result = run(search_client_execution_logs_endpoint(execution_id, query="needle", limit=10))
+
+    assert result.total_logs == 5
+    assert result.total_matches == 2
+    assert [match.position for match in result.matches] == [1, 3]
