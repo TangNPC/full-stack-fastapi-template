@@ -16,12 +16,14 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  useSidebar,
 } from "@/components/ui/sidebar"
 
 export type NavGroupItem = {
   title: string
   url: string
   icon?: LucideIcon
+  defaultOpen?: boolean
   items?: {
     title: string
     url: string
@@ -31,12 +33,13 @@ export type NavGroupItem = {
 export function NavMain({ items }: { items: NavGroupItem[] }) {
   const router = useRouterState()
   const currentPath = router.location.pathname
+  const { isMobile, open, setOpen } = useSidebar()
 
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const defaults: Record<string, boolean> = {}
     for (const item of items) {
       if (item.items?.length) {
-        defaults[item.title] = true
+        defaults[item.title] = item.defaultOpen ?? false
       }
     }
     return defaults
@@ -72,7 +75,19 @@ export function NavMain({ items }: { items: NavGroupItem[] }) {
               >
                 <SidebarMenuItem>
                   <CollapsibleTrigger asChild>
-                    <SidebarMenuButton tooltip={item.title}>
+                    <SidebarMenuButton
+                      tooltip={item.title}
+                      onClick={(event) => {
+                        if (!isMobile && !open) {
+                          event.preventDefault()
+                          setOpen(true)
+                          setOpenGroups((prev) => ({
+                            ...prev,
+                            [item.title]: true,
+                          }))
+                        }
+                      }}
+                    >
                       {item.icon && <item.icon />}
                       <span>{item.title}</span>
                       <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />

@@ -9,6 +9,13 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react"
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  XAxis,
+  YAxis,
+} from "recharts"
 
 import { DashboardService } from "@/client"
 import { Button } from "@/components/ui/button"
@@ -19,6 +26,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart"
 import { Skeleton } from "@/components/ui/skeleton"
 import useAuth from "@/hooks/useAuth"
 import { requirePermission } from "@/lib/route-permissions"
@@ -44,80 +59,64 @@ function Dashboard() {
     queryKey: ["dashboard"],
     queryFn: DashboardService.getDashboard,
   })
+  const todayExecutions = data?.today_executions ?? 0
+  const todaySuccess = data?.today_success ?? 0
+  const todayFailed = data?.today_failed ?? 0
+  const successRate =
+    todayExecutions > 0 ? Math.round((todaySuccess / todayExecutions) * 100) : 0
   const tokenTotal = Math.max(
     (data?.active_tokens ?? 0) + (data?.inactive_tokens ?? 0),
     1,
   )
   const dailyStats = data?.daily_stats ?? []
-  const maxDailyExecutions = Math.max(
-    ...dailyStats.map((item) => item.executions ?? 0),
-    1,
-  )
   const boundTokenRate =
     (data?.active_tokens ?? 0) > 0
       ? Math.round(((data?.bound_tokens ?? 0) / (data?.active_tokens ?? 0)) * 100)
       : 0
+  const trendData = dailyStats.map((item) => ({
+    date: formatShortDate(item.date),
+    total: item.executions ?? 0,
+    success: item.success ?? 0,
+    failed: item.failed ?? 0,
+  }))
 
   const stats = [
     {
-      title: "已接入应用",
+      title: "应用",
       value: data?.apps_count ?? 0,
-      description: "当前系统中的应用总数",
+      description: "已接入应用数",
       icon: Package,
     },
     {
       title: "今日执行",
-      value: data?.today_executions ?? 0,
-      description: "今天创建的执行记录",
+      value: todayExecutions,
+      description: "执行总量",
       icon: Activity,
     },
     {
-      title: "成功执行",
-      value: data?.today_success ?? 0,
-      description: "今日执行成功的任务数",
+      title: "成功",
+      value: todaySuccess,
+      description: `成功率 ${successRate}%`,
       icon: CheckCircle2,
     },
     {
-      title: "失败执行",
-      value: data?.today_failed ?? 0,
-      description: "需要优先排查的问题任务",
+      title: "失败",
+      value: todayFailed,
+      description: todayFailed > 0 ? "建议优先排查" : "暂无失败",
       icon: XCircle,
     },
   ]
-
-  const terminalStats = [
-    {
-      title: "在线终端",
-      value: data?.online_terminals ?? 0,
-      description: "当前保持连接的终端数",
-      icon: Bot,
-    },
-    {
-      title: "启用令牌",
-      value: data?.active_tokens ?? 0,
-      description: "可用于终端接入的 token",
-      icon: KeyRound,
-    },
-    {
-      title: "停用令牌",
-      value: data?.inactive_tokens ?? 0,
-      description: "已停用或暂不可用的 token",
-      icon: XCircle,
-    },
-    {
-      title: "已绑定机器",
-      value: data?.bound_tokens ?? 0,
-      description: "已经绑定终端机器的 token",
-      icon: ShieldCheck,
-    },
-  ]
+  const quickLinks = [
+    hasPermission("yd_accounts") && { title: "账号管理", to: "/yd-accounts" },
+    hasPermission("apps") && { title: "应用管理", to: "/apps" },
+    hasPermission("remote") && { title: "终端管理", to: "/remote" },
+    hasPermission("work_queue") && { title: "工作队列", to: "/work-queue" },
+  ].filter(Boolean) as Array<{ title: string; to: string }>
 
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          首页概览
-        </h1>
+        <h1 className="text-2xl font-bold tracking-tight">首页概览</h1>
         <p className="text-muted-foreground">
           你好，{currentUser?.username || currentUser?.email}。这里汇总今日执行、终端接入和常用入口。
         </p>
@@ -125,32 +124,7 @@ function Dashboard() {
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {stats.map((item) => (
-          <Card key={item.title} className="gap-4">
-            <CardHeader className="flex flex-row items-start justify-between space-y-0">
-              <div className="space-y-1">
-                <CardDescription>{item.title}</CardDescription>
-                {isLoading ? (
-                  <Skeleton className="h-9 w-20" />
-                ) : (
-                  <CardTitle className="text-3xl">{item.value}</CardTitle>
-                )}
-              </div>
-              <div className="rounded-full border bg-muted/50 p-2 text-muted-foreground">
-                <item.icon className="size-4" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">
-                {item.description}
-              </p>
-            </CardContent>
-          </Card>
-        ))}
-      </section>
-
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {terminalStats.map((item) => (
-          <Card key={item.title} className="gap-4">
+          <Card key={item.title} className="gap-4 rounded-2xl">
             <CardHeader className="flex flex-row items-start justify-between space-y-0">
               <div className="space-y-1">
                 <CardDescription>{item.title}</CardDescription>
@@ -174,55 +148,48 @@ function Dashboard() {
       </section>
 
       <section className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
-        <Card className="gap-4">
+        <Card className="gap-4 rounded-2xl">
           <CardHeader>
             <CardTitle>运行态势</CardTitle>
             <CardDescription>
               最近 7 天执行趋势和当前终端接入情况。
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-6 lg:grid-cols-2">
-            <div className="space-y-4">
-              <div className="space-y-1">
-                <div className="font-medium">最近 7 天执行趋势</div>
-                <p className="text-sm text-muted-foreground">
-                  按天查看执行总量，并叠加成功/失败的结构。
-                </p>
-              </div>
-              <TrendBars
-                data={dailyStats.map((item) => ({
-                  label: formatShortDate(item.date),
-                  total: item.executions ?? 0,
-                  success: item.success ?? 0,
-                  failed: item.failed ?? 0,
-                }))}
-                maxValue={maxDailyExecutions}
-              />
+          <CardContent className="space-y-6">
+            <div className="space-y-1">
+              <div className="font-medium">最近 7 天执行趋势</div>
+              <p className="text-sm text-muted-foreground">
+                鼠标悬停可查看每日总执行、成功和失败数量。
+              </p>
             </div>
+            <ExecutionTrendChart data={trendData} />
 
-            <div className="space-y-4">
-              <div className="space-y-1">
-                <div className="font-medium">终端与令牌状态</div>
-                <p className="text-sm text-muted-foreground">
-                  结合 token 可用性和机器绑定情况快速判断接入状态。
-                </p>
+            <div className="grid gap-4 md:grid-cols-[1.1fr_0.9fr]">
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <div className="font-medium">终端与令牌状态</div>
+                  <p className="text-sm text-muted-foreground">
+                    快速看令牌可用性和接入健康度。
+                  </p>
+                </div>
+                <ProgressStrip
+                  segments={[
+                    {
+                      label: "启用",
+                      value: data?.active_tokens ?? 0,
+                      total: tokenTotal,
+                      color: "bg-sky-500",
+                    },
+                    {
+                      label: "停用",
+                      value: data?.inactive_tokens ?? 0,
+                      total: tokenTotal,
+                      color: "bg-slate-400",
+                    },
+                  ]}
+                />
               </div>
-              <ProgressStrip
-                segments={[
-                  {
-                    label: "启用",
-                    value: data?.active_tokens ?? 0,
-                    total: tokenTotal,
-                    color: "bg-sky-500",
-                  },
-                  {
-                    label: "停用",
-                    value: data?.inactive_tokens ?? 0,
-                    total: tokenTotal,
-                    color: "bg-slate-400",
-                  },
-                ]}
-              />
+
               <div className="rounded-xl border bg-muted/20 p-4">
                 <div className="mb-2 flex items-center justify-between">
                   <div className="text-sm font-medium">活跃 token 绑定率</div>
@@ -244,31 +211,60 @@ function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="gap-4">
+        <Card className="gap-4 rounded-2xl">
           <CardHeader>
-            <CardTitle>系统状态</CardTitle>
+            <CardTitle>终端与入口</CardTitle>
             <CardDescription>
-              首页只保留当前最值得先看的两组信息。
+              保留最常看的状态和常用入口，不再堆太多说明。
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <DashboardInfoRow
-              title="终端接入"
-              description={`在线 ${data?.online_terminals ?? 0} 台，已绑定机器 ${data?.bound_tokens ?? 0} 个。`}
-            />
-            <DashboardInfoRow
-              title="令牌可用性"
-              description={`启用 ${data?.active_tokens ?? 0} 个，停用 ${data?.inactive_tokens ?? 0} 个。`}
-            />
-            <DashboardInfoRow
-              title="权限与入口"
-              description={
-                hasPermission("user_management") ||
-                hasPermission("role_management")
-                  ? "你当前账号有系统管理权限，可以优先处理审批、用户和角色相关事项。"
-                  : "当前账号以业务操作为主，首页更适合展示任务进度和常用入口。"
-              }
-            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <CompactStat
+                icon={Bot}
+                label="在线终端"
+                value={data?.online_terminals ?? 0}
+              />
+              <CompactStat
+                icon={KeyRound}
+                label="启用令牌"
+                value={data?.active_tokens ?? 0}
+              />
+              <CompactStat
+                icon={XCircle}
+                label="停用令牌"
+                value={data?.inactive_tokens ?? 0}
+              />
+              <CompactStat
+                icon={ShieldCheck}
+                label="已绑定机器"
+                value={data?.bound_tokens ?? 0}
+              />
+            </div>
+
+            <div className="rounded-xl border bg-muted/20 p-4">
+              <div className="mb-2 flex items-center justify-between text-sm">
+                <span className="font-medium">活跃 token 绑定率</span>
+                <span className="text-muted-foreground">{boundTokenRate}%</span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-primary transition-all"
+                  style={{ width: `${boundTokenRate}%` }}
+                />
+              </div>
+            </div>
+
+            {quickLinks.length > 0 && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {quickLinks.map((item) => (
+                  <Button key={item.to} asChild variant="outline" className="justify-start">
+                    <Link to={item.to}>{item.title}</Link>
+                  </Button>
+                ))}
+              </div>
+            )}
+
             {(data?.apps_count ?? 0) === 0 && (
               <div className="rounded-xl border border-dashed bg-muted/20 p-4">
                 <div className="mb-2 flex items-center gap-2 font-medium">
@@ -286,10 +282,24 @@ function Dashboard() {
           </CardContent>
         </Card>
       </section>
-
     </div>
   )
 }
+
+const executionTrendConfig = {
+  total: {
+    label: "总执行",
+    color: "var(--chart-2)",
+  },
+  success: {
+    label: "成功",
+    color: "oklch(0.696 0.17 162.48)",
+  },
+  failed: {
+    label: "失败",
+    color: "var(--destructive)",
+  },
+} satisfies ChartConfig
 
 function formatShortDate(date: string) {
   const current = new Date(date)
@@ -297,74 +307,133 @@ function formatShortDate(date: string) {
   return `${current.getMonth() + 1}/${current.getDate()}`
 }
 
-function DashboardInfoRow({
-  title,
-  description,
+function CompactStat({
+  icon: Icon,
+  label,
+  value,
 }: {
-  title: string
-  description: string
+  icon: typeof Activity
+  label: string
+  value: string | number
 }) {
   return (
-    <div className="rounded-xl border bg-muted/20 p-4">
-      <div className="mb-1 font-medium">{title}</div>
-      <p className="text-sm leading-6 text-muted-foreground">
-        {description}
-      </p>
+    <div className="rounded-xl border bg-muted/15 p-3">
+      <div className="mb-3 inline-flex rounded-lg border bg-background p-2 text-muted-foreground">
+        <Icon className="size-4" />
+      </div>
+      <div className="text-2xl font-semibold tracking-tight">{value}</div>
+      <div className="mt-1 text-sm text-muted-foreground">{label}</div>
     </div>
   )
 }
 
-function TrendBars({
+function ExecutionTrendChart({
   data,
-  maxValue,
 }: {
   data: Array<{
-    label: string
+    date: string
     total: number
     success: number
     failed: number
   }>
-  maxValue: number
 }) {
   return (
-    <div className="space-y-4">
-      <div className="grid h-48 grid-cols-7 items-end gap-3 rounded-xl border bg-muted/15 p-4">
-        {data.map((item) => {
-          const height = Math.max((item.total / maxValue) * 100, item.total > 0 ? 10 : 0)
-          const successHeight =
-            item.total > 0 ? Math.max((item.success / item.total) * 100, 0) : 0
-          const failedHeight =
-            item.total > 0 ? Math.max((item.failed / item.total) * 100, 0) : 0
-
-          return (
-            <div key={item.label} className="flex h-full flex-col items-center justify-end gap-2">
-              <div className="text-xs text-muted-foreground">{item.total}</div>
-              <div className="flex h-full w-full items-end justify-center">
-                <div
-                  className="flex w-full max-w-10 flex-col overflow-hidden rounded-t-md bg-slate-200"
-                  style={{ height: `${height}%` }}
-                >
-                  <div
-                    className="bg-rose-500/85"
-                    style={{ height: `${failedHeight}%` }}
-                  />
-                  <div
-                    className="bg-emerald-500"
-                    style={{ height: `${successHeight}%` }}
-                  />
-                  <div className="flex-1 bg-sky-500/70" />
-                </div>
-              </div>
-              <div className="text-xs text-muted-foreground">{item.label}</div>
-            </div>
-          )
-        })}
-      </div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <LegendItem color="bg-emerald-500" label="成功" />
-        <LegendItem color="bg-rose-500" label="失败" />
-        <LegendItem color="bg-sky-500/70" label="其他/运行中" />
-      </div>
+    <div className="rounded-xl border bg-muted/15 p-4">
+      <ChartContainer
+        config={executionTrendConfig}
+        className="aspect-auto h-72 w-full"
+      >
+        <AreaChart
+          accessibilityLayer
+          data={data}
+          margin={{ left: 0, right: 12, top: 10, bottom: 0 }}
+        >
+          <CartesianGrid vertical={false} strokeDasharray="4 4" />
+          <XAxis
+            dataKey="date"
+            tickLine={false}
+            axisLine={false}
+            tickMargin={10}
+          />
+          <YAxis
+            width={36}
+            tickLine={false}
+            axisLine={false}
+            tickMargin={8}
+            allowDecimals={false}
+          />
+          <ChartTooltip
+            cursor={false}
+            content={<ChartTooltipContent indicator="line" />}
+          />
+          <defs>
+            <linearGradient id="fill-total" x1="0" y1="0" x2="0" y2="1">
+              <stop
+                offset="5%"
+                stopColor="var(--color-total)"
+                stopOpacity={0.24}
+              />
+              <stop
+                offset="95%"
+                stopColor="var(--color-total)"
+                stopOpacity={0.02}
+              />
+            </linearGradient>
+            <linearGradient id="fill-success" x1="0" y1="0" x2="0" y2="1">
+              <stop
+                offset="5%"
+                stopColor="var(--color-success)"
+                stopOpacity={0.18}
+              />
+              <stop
+                offset="95%"
+                stopColor="var(--color-success)"
+                stopOpacity={0.01}
+              />
+            </linearGradient>
+            <linearGradient id="fill-failed" x1="0" y1="0" x2="0" y2="1">
+              <stop
+                offset="5%"
+                stopColor="var(--color-failed)"
+                stopOpacity={0.14}
+              />
+              <stop
+                offset="95%"
+                stopColor="var(--color-failed)"
+                stopOpacity={0.01}
+              />
+            </linearGradient>
+          </defs>
+          <Area
+            dataKey="total"
+            type="monotone"
+            fill="url(#fill-total)"
+            stroke="var(--color-total)"
+            strokeWidth={2}
+            dot={false}
+            activeDot={{ r: 4 }}
+          />
+          <Area
+            dataKey="success"
+            type="monotone"
+            fill="url(#fill-success)"
+            stroke="var(--color-success)"
+            strokeWidth={2}
+            dot={false}
+            activeDot={{ r: 4 }}
+          />
+          <Area
+            dataKey="failed"
+            type="monotone"
+            fill="url(#fill-failed)"
+            stroke="var(--color-failed)"
+            strokeWidth={2}
+            dot={false}
+            activeDot={{ r: 4 }}
+          />
+          <ChartLegend content={<ChartLegendContent />} />
+        </AreaChart>
+      </ChartContainer>
     </div>
   )
 }
@@ -409,15 +478,6 @@ function ProgressStrip({
           </div>
         ))}
       </div>
-    </div>
-  )
-}
-
-function LegendItem({ color, label }: { color: string; label: string }) {
-  return (
-    <div className="flex items-center gap-2 rounded-xl border bg-muted/20 px-4 py-3 text-sm">
-      <span className={cn("size-2.5 rounded-full", color)} />
-      <span>{label}</span>
     </div>
   )
 }
