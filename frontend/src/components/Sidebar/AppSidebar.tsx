@@ -44,6 +44,7 @@ export function AppSidebar() {
             title: "影刀业务",
             url: "#",
             icon: Package,
+            defaultOpen: true,
             items: businessItems,
           },
         ]
@@ -56,7 +57,13 @@ export function AppSidebar() {
             icon: Shield,
             items: [
               ...(hasPermission("user_management")
-                ? [{ title: "用户管理" as const, url: "/admin" as const }]
+                ? [
+                    { title: "用户管理" as const, url: "/admin" as const },
+                    {
+                      title: "登录记录" as const,
+                      url: "/login-records" as const,
+                    },
+                  ]
                 : []),
               ...(hasPermission("role_management")
                 ? [{ title: "角色管理" as const, url: "/roles" as const }]

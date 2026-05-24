@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 import jwt
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from jwt.exceptions import InvalidTokenError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -13,6 +13,7 @@ from app.auth.schemas import (
 )
 from app.core import security
 from app.core.config import settings
+from app.login_records.service import create_login_record
 from app.roles.models import Role, UserProfile
 
 
@@ -36,7 +37,16 @@ async def register(session: AsyncSession, data: UserCreate) -> UserPublic:
     return user  # type: ignore[return-value]
 
 
-async def login(session: AsyncSession, data: LoginIn) -> Token:
+def _get_request_ip(request: Request) -> str:
+    forwarded_for = request.headers.get("x-forwarded-for", "").strip()
+    if forwarded_for:
+        return forwarded_for.split(",")[0].strip()
+    if request.client and request.client.host:
+        return request.client.host
+    return ""
+
+
+async def login(session: AsyncSession, data: LoginIn, request: Request) -> Token:
     result = await session.execute(
         select(User).where(User.username == data.username)
     )
@@ -54,6 +64,12 @@ async def login(session: AsyncSession, data: LoginIn) -> Token:
     )
     refresh_token = security.create_access_token(
         subject=str(user.id), expires_delta=timedelta(days=30),
+    )
+    await create_login_record(
+        session,
+        user,
+        ip_address=_get_request_ip(request),
+        user_agent=request.headers.get("user-agent", ""),
     )
     return Token(access_token=access_token, refresh_token=refresh_token)
 

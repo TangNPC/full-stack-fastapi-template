@@ -21,6 +21,7 @@ import { Route as LayoutSystemSettingsRouteImport } from './routes/_layout/syste
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutRolesRouteImport } from './routes/_layout/roles'
 import { Route as LayoutRemoteRouteImport } from './routes/_layout/remote'
+import { Route as LayoutLoginRecordsRouteImport } from './routes/_layout/login-records'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
 import { Route as LayoutAppsRouteImport } from './routes/_layout/apps'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
@@ -84,6 +85,11 @@ const LayoutRemoteRoute = LayoutRemoteRouteImport.update({
   path: '/remote',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutLoginRecordsRoute = LayoutLoginRecordsRouteImport.update({
+  id: '/login-records',
+  path: '/login-records',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutItemsRoute = LayoutItemsRouteImport.update({
   id: '/items',
   path: '/items',
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof LayoutAdminRoute
   '/apps': typeof LayoutAppsRoute
   '/items': typeof LayoutItemsRoute
+  '/login-records': typeof LayoutLoginRecordsRoute
   '/remote': typeof LayoutRemoteRoute
   '/roles': typeof LayoutRolesRoute
   '/settings': typeof LayoutSettingsRoute
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/admin': typeof LayoutAdminRoute
   '/apps': typeof LayoutAppsRoute
   '/items': typeof LayoutItemsRoute
+  '/login-records': typeof LayoutLoginRecordsRoute
   '/remote': typeof LayoutRemoteRoute
   '/roles': typeof LayoutRolesRoute
   '/settings': typeof LayoutSettingsRoute
@@ -142,6 +150,7 @@ export interface FileRoutesById {
   '/_layout/admin': typeof LayoutAdminRoute
   '/_layout/apps': typeof LayoutAppsRoute
   '/_layout/items': typeof LayoutItemsRoute
+  '/_layout/login-records': typeof LayoutLoginRecordsRoute
   '/_layout/remote': typeof LayoutRemoteRoute
   '/_layout/roles': typeof LayoutRolesRoute
   '/_layout/settings': typeof LayoutSettingsRoute
@@ -161,6 +170,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/apps'
     | '/items'
+    | '/login-records'
     | '/remote'
     | '/roles'
     | '/settings'
@@ -176,6 +186,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/apps'
     | '/items'
+    | '/login-records'
     | '/remote'
     | '/roles'
     | '/settings'
@@ -193,6 +204,7 @@ export interface FileRouteTypes {
     | '/_layout/admin'
     | '/_layout/apps'
     | '/_layout/items'
+    | '/_layout/login-records'
     | '/_layout/remote'
     | '/_layout/roles'
     | '/_layout/settings'
@@ -296,6 +308,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutRemoteRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/login-records': {
+      id: '/_layout/login-records'
+      path: '/login-records'
+      fullPath: '/login-records'
+      preLoaderRoute: typeof LayoutLoginRecordsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/items': {
       id: '/_layout/items'
       path: '/items'
@@ -324,6 +343,7 @@ interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
   LayoutAppsRoute: typeof LayoutAppsRoute
   LayoutItemsRoute: typeof LayoutItemsRoute
+  LayoutLoginRecordsRoute: typeof LayoutLoginRecordsRoute
   LayoutRemoteRoute: typeof LayoutRemoteRoute
   LayoutRolesRoute: typeof LayoutRolesRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
@@ -337,6 +357,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
   LayoutAppsRoute: LayoutAppsRoute,
   LayoutItemsRoute: LayoutItemsRoute,
+  LayoutLoginRecordsRoute: LayoutLoginRecordsRoute,
   LayoutRemoteRoute: LayoutRemoteRoute,
   LayoutRolesRoute: LayoutRolesRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,

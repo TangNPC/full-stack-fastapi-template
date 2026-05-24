@@ -8,6 +8,7 @@ from app.core.time import now_in_app_timezone
 
 if TYPE_CHECKING:
     from app.apps.models import App
+    from app.login_records.models import LoginRecord
     from app.roles.models import UserProfile
     from app.terminals.models import TerminalToken
     from app.work_queues.models import WorkQueue
@@ -44,5 +45,6 @@ class User(SQLModel, table=True):
     )
     apps: list["App"] = Relationship(back_populates="created_by_user")
     yd_accounts: list["YDAccount"] = Relationship(back_populates="created_by_user")
+    login_records: list["LoginRecord"] = Relationship(back_populates="user")
     terminal_tokens: list["TerminalToken"] = Relationship(back_populates="created_by_user")
     work_queues: list["WorkQueue"] = Relationship(back_populates="created_by_user")

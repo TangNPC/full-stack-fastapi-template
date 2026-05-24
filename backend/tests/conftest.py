@@ -6,7 +6,7 @@ from sqlmodel import Session, delete
 
 from app.core.db import engine, get_async_session, init_db
 from app.main import app
-from app.models import User, WorkQueue, WorkQueueItem
+from app.models import LoginRecord, User, WorkQueue, WorkQueueItem
 from tests.utils.user import authentication_token_from_email
 from tests.utils.utils import get_superuser_token_headers
 
@@ -19,7 +19,7 @@ class AsyncSessionAdapter:
         self._session.add(instance)
 
     async def execute(self, statement):
-        return self._session.exec(statement)
+        return self._session.execute(statement)
 
     async def get(self, model, identity):
         return self._session.get(model, identity)
@@ -43,6 +43,7 @@ def setup_db() -> Generator[None, None, None]:
         init_db(session)
     yield
     with Session(engine) as session:
+        session.execute(delete(LoginRecord))
         session.execute(delete(WorkQueueItem))
         session.execute(delete(WorkQueue))
         session.execute(delete(User).where(User.username != "admin"))

@@ -177,6 +177,15 @@ export type KickByTokenResponse = {
     kicked?: Array<(string)>;
 };
 
+export type LoginRecordPublic = {
+    id: number;
+    user_id?: (number | null);
+    username: string;
+    ip_address?: string;
+    user_agent?: string;
+    logged_in_at: string;
+};
+
 export type LoginIn = {
     username: string;
     password: string;
@@ -613,6 +622,13 @@ export type AuthChangePasswordResponse = (Message);
 
 export type AuthGetPermissionsResponse = (UserPermissionsOut);
 
+export type LoginRecordsListLoginRecordsData = {
+    skip?: number;
+    limit?: number;
+};
+
+export type LoginRecordsListLoginRecordsResponse = (Array<LoginRecordPublic>);
+
 export type DashboardGetDashboardResponse = (DashboardStats);
 
 export type GetTerminalsResponse = (Array<TerminalClientInfo>);
@@ -645,6 +661,8 @@ export type GetClientExecutionsResponse = (Array<ClientExecutionPublic>);
 
 export type GetClientExecutionLogsEndpointData = {
     executionId: number;
+    limit?: number;
+    skip?: number;
 };
 
 export type GetClientExecutionLogsEndpointResponse = (Array<ClientExecutionLogPublic>);

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from app.api.deps import AsyncSessionDep, CurrentUserAsync, has_permission
 from app.auth import service
@@ -19,8 +19,8 @@ async def register(session: AsyncSessionDep, data: UserCreate):
 
 
 @router.post("/login", response_model=Token)
-async def login(session: AsyncSessionDep, data: LoginIn):
-    return await service.login(session, data)
+async def login(request: Request, session: AsyncSessionDep, data: LoginIn):
+    return await service.login(session, data, request)
 
 
 @router.post("/refresh", response_model=Token)

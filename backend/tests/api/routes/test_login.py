@@ -2,12 +2,12 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from pwdlib.hashers.bcrypt import BcryptHasher
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.core.config import settings
 from app.core.security import get_password_hash, verify_password
 from app.crud import create_user
-from app.models import User, UserCreate
+from app.models import LoginRecord, User, UserCreate
 from app.utils import generate_password_reset_token
 from tests.utils.user import user_authentication_headers
 from tests.utils.utils import random_email, random_lower_string
@@ -189,3 +189,34 @@ def test_login_with_argon2_password_keeps_hash(client: TestClient, db: Session) 
 
     assert user.hashed_password == original_hash
     assert user.hashed_password.startswith("$argon2")
+
+
+def test_auth_login_creates_login_record(client: TestClient, db: Session) -> None:
+    username = random_lower_string()
+    password = random_lower_string()
+
+    user = User(
+        username=username,
+        email=random_email(),
+        hashed_password=get_password_hash(password),
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    response = client.post(
+        f"{settings.API_V1_STR}/auth/login",
+        json={"username": username, "password": password},
+        headers={"User-Agent": "pytest-login-agent"},
+    )
+    assert response.status_code == 200
+
+    record = db.exec(
+        select(LoginRecord)
+        .where(LoginRecord.user_id == user.id)
+        .order_by(LoginRecord.id.desc())
+    ).first()
+    assert record is not None
+    assert record.username == username
+    assert record.user_agent == "pytest-login-agent"
