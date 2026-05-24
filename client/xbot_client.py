@@ -11,6 +11,8 @@ import logging
 import winreg
 import subprocess
 import time
+import threading
+from typing import Any
 from logging.handlers import RotatingFileHandler
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -22,6 +24,7 @@ import websocket
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_FILE = os.path.join(BASE_DIR, "xbot_client.log")
+PENDING_MESSAGES_FILE = os.path.join(BASE_DIR, ".pending_messages.jsonl")
 
 logger = logging.getLogger("xbot_client")
 if not logger.handlers:
@@ -51,6 +54,9 @@ def debug_log(message: str, level: int = logging.INFO):
 
 
 MAX_UI_LOG_LINES = 1000
+RELIABLE_MESSAGE_TYPES = {"CMD_RESULT", "LOG_SYNC"}
+MAX_PENDING_MESSAGES = 1000
+PENDING_MESSAGES_LOCK = threading.Lock()
 
 
 def extract_shadowbot_token():
@@ -236,6 +242,67 @@ def build_command_result(kind: str, success: bool, output: str, pid: int | None 
     }
 
 
+def is_reliable_message(data: dict) -> bool:
+    return data.get("type") in RELIABLE_MESSAGE_TYPES
+
+
+def load_pending_messages() -> list[dict]:
+    with PENDING_MESSAGES_LOCK:
+        return _load_pending_messages_unlocked()
+
+
+def write_pending_messages(messages: list[dict]):
+    with PENDING_MESSAGES_LOCK:
+        _write_pending_messages_unlocked(messages)
+
+
+def _load_pending_messages_unlocked() -> list[dict]:
+    if not os.path.exists(PENDING_MESSAGES_FILE):
+        return []
+    messages = []
+    try:
+        with open(PENDING_MESSAGES_FILE, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    item = json.loads(line)
+                    if isinstance(item, dict):
+                        messages.append(item)
+                except json.JSONDecodeError:
+                    continue
+    except Exception as e:
+        debug_log(f"[pending] load failed: {e}", logging.WARNING)
+    return messages[-MAX_PENDING_MESSAGES:]
+
+
+def _write_pending_messages_unlocked(messages: list[dict]):
+    try:
+        if not messages:
+            if os.path.exists(PENDING_MESSAGES_FILE):
+                os.remove(PENDING_MESSAGES_FILE)
+            return
+        with open(PENDING_MESSAGES_FILE, "w", encoding="utf-8") as f:
+            for item in messages[-MAX_PENDING_MESSAGES:]:
+                f.write(json.dumps(item, ensure_ascii=False) + "\n")
+    except Exception as e:
+        debug_log(f"[pending] write failed: {e}", logging.WARNING)
+
+
+def enqueue_pending_message(data: dict):
+    if not is_reliable_message(data):
+        return
+    with PENDING_MESSAGES_LOCK:
+        messages = _load_pending_messages_unlocked()
+        messages.append({
+            "createdAt": time.time(),
+            "data": data,
+        })
+        _write_pending_messages_unlocked(messages)
+    debug_log(f"[pending] queued reliable message type={data.get('type')}")
+
+
 def send_ctrl_alt_q():
     """发送 Ctrl+Alt+Q 热键。"""
     import ctypes
@@ -369,11 +436,6 @@ C_RED       = "#DC2626"
 C_BLUE      = "#2563EB"
 
 
-# ──────────────────────────────────────────────────────
-#  WebSocket 线程
-# ──────────────────────────────────────────────────────
-import threading
-
 class WebSocketThread(QThread):
     message_received = Signal(str)
     connected    = Signal()
@@ -391,6 +453,7 @@ class WebSocketThread(QThread):
         self._heartbeat_timer = None
         self._heartbeat_generation = 0
         self._should_reconnect = True
+        self._registered = False
         # 从配置文件加载客户端ID
         self.client_id = load_client_id()
         self.hostname = os.environ.get("COMPUTERNAME", os.environ.get("HOSTNAME", "unknown"))
@@ -534,6 +597,7 @@ class WebSocketThread(QThread):
     def _on_open(self, ws):
         self._retry_count = 0
         self._should_reconnect = True
+        self._registered = False
         # 注册为终端（rebuild 协议：所有字段在顶层）
         register_msg = {
             "type": "REGISTER",
@@ -552,14 +616,63 @@ class WebSocketThread(QThread):
         self._start_shadowbot_log_monitor()
 
     def _on_message(self, ws, msg):
+        try:
+            data = json.loads(msg)
+            if data.get("type") == "REGISTERED":
+                self._registered = True
+                self._flush_pending_messages()
+        except Exception as e:
+            debug_log(f"[ws] message pre-handle failed: {e}", logging.DEBUG)
         self.message_received.emit(msg)
 
     def send(self, data):
+        reliable = is_reliable_message(data)
+        if reliable and not self._registered:
+            enqueue_pending_message(data)
+            return False
+
+        if reliable and load_pending_messages():
+            enqueue_pending_message(data)
+            self._flush_pending_messages()
+            return True
+
         if self.ws:
             try:
-                self.ws.send(json.dumps(data))
+                self.ws.send(json.dumps(data, ensure_ascii=False))
+                return True
             except Exception as e:
                 debug_log(f"[ws] send failed: {e}", logging.WARNING)
+        enqueue_pending_message(data)
+        return False
+
+    def _flush_pending_messages(self):
+        if not self._registered:
+            return
+        if not self.ws or not self.ws.sock or not self.ws.sock.connected:
+            return
+
+        flushed = 0
+        with PENDING_MESSAGES_LOCK:
+            pending = _load_pending_messages_unlocked()
+            if not pending:
+                return
+
+            remaining = []
+            for index, item in enumerate(pending):
+                data = item.get("data")
+                if not isinstance(data, dict):
+                    continue
+                try:
+                    self.ws.send(json.dumps(data, ensure_ascii=False))
+                    flushed += 1
+                except Exception as e:
+                    debug_log(f"[pending] flush failed: {e}", logging.WARNING)
+                    remaining.append(item)
+                    remaining.extend(pending[index + 1:])
+                    break
+            _write_pending_messages_unlocked(remaining)
+        if flushed:
+            debug_log(f"[pending] flushed {flushed} reliable messages")
 
     def _on_error(self, ws, error):
         err_str = str(error)
@@ -568,6 +681,7 @@ class WebSocketThread(QThread):
     def _on_close(self, ws, close_status_code, close_msg):
         self._heartbeat_generation += 1
         self.ws = None
+        self._registered = False
         if close_status_code in {4000, 4001, 4009}:
             self._should_reconnect = False
             self._running = False
@@ -585,7 +699,7 @@ class WebSocketThread(QThread):
 #  .tasklog 二进制文件解析
 # ──────────────────────────────────────────────────────
 TASKLOG_HEADER_SIZE = 13
-TASKLOG_RECORD_TYPE = 0x02
+TASKLOG_RECORD_TYPES = {0x02, 0x04}
 TASK_START_KEYWORDS = ("task continue", "new task", "robot task test started")
 TASK_END_KEYWORDS = ("task end", "robot task test closed", "xbot engine exited")
 
@@ -594,7 +708,8 @@ def parse_tasklog_data(data: bytes) -> list:
     records = []
     offset = 0
     while offset + TASKLOG_HEADER_SIZE <= len(data):
-        if data[offset] != TASKLOG_RECORD_TYPE:
+        record_type = data[offset]
+        if record_type not in TASKLOG_RECORD_TYPES:
             offset += 1
             continue
         header1 = struct.unpack_from('<I', data, offset + 1)[0]
@@ -610,6 +725,7 @@ def parse_tasklog_data(data: bytes) -> list:
             text_str = text.decode('utf-8', errors='replace')
         records.append({
             'index': len(records),
+            'type': record_type,
             'header1': header1,
             'header2': header2,
             'text': text_str,
@@ -681,14 +797,35 @@ def format_tasklog_sync_lines(records: list[dict]) -> list[str]:
     return [f"[{now_str}] {record['text']}" for record in records]
 
 
-def build_shadowbot_result(success: bool, pid: int, robot_name: str, log_size_str: str, last_log: str, message: str | None = None) -> str:
-    return json.dumps({
+def extract_shadowbot_exit_code(line: str) -> int | None:
+    match = re.search(r"exitCode\s*:\s*(-?\d+)", line, re.IGNORECASE)
+    return int(match.group(1)) if match else None
+
+
+def build_shadowbot_result(
+    success: bool,
+    pid: int,
+    robot_name: str,
+    log_size_str: str,
+    last_log: str,
+    message: str | None = None,
+    exit_code: int | None = None,
+    task_log: str | None = None,
+) -> str:
+    result: dict[str, Any] = {
         "success": success,
         "message": message or f"ShadowBot task completed (pid={pid})",
         "robotName": robot_name,
         "logSize": log_size_str,
         "lastLog": last_log,
-    })
+    }
+    if exit_code is not None:
+        result["exitCode"] = exit_code
+    if task_log:
+        result["taskLog"] = task_log
+        if not success:
+            result["error"] = task_log
+    return json.dumps(result, ensure_ascii=False)
 
 
 def format_log_size(size: int) -> str:
@@ -757,9 +894,30 @@ def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', 
     task_started = False
     robot_name = "-"
     last_log = "-"
+    last_tasklog_text = "-"
 
     # 追踪 .tasklog 文件的读取位置
     tasklog_read_positions = {}  # filepath -> last_size
+
+    def build_finished_result(current_last_log: str, final_size: int):
+        exit_code = extract_shadowbot_exit_code(current_last_log)
+        success = exit_code in (None, 0)
+        task_log = last_tasklog_text if last_tasklog_text != "-" else None
+        message = (
+            f"ShadowBot task completed (pid={pid})"
+            if success
+            else f"ShadowBot task failed (pid={pid}, exitCode={exit_code}): {task_log or current_last_log}"
+        )
+        return build_shadowbot_result(
+            success,
+            pid,
+            robot_name,
+            format_log_size(final_size),
+            current_last_log,
+            message=message,
+            exit_code=exit_code,
+            task_log=task_log,
+        )
 
     # 记录所有已知文件的当前大小，只读取增量
     initial_files = find_tasklog_files()
@@ -776,6 +934,8 @@ def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', 
         if ws_thread and client_id:
             try:
                 for _, records in read_new_tasklog_records(tasklog_read_positions):
+                    if records:
+                        last_tasklog_text = records[-1].get("text", "").strip() or last_tasklog_text
                     log_texts = format_tasklog_sync_lines(records)
                     ws_thread.send({
                         "type": "LOG_SYNC",
@@ -816,25 +976,19 @@ def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', 
                             # 获取最终日志大小
                             f.seek(0, 2)  # 移动到文件末尾
                             final_size = f.tell()
-                            return build_shadowbot_result(
-                                True, pid, robot_name, format_log_size(final_size), last_log
-                            )
+                            return build_finished_result(last_log, final_size)
                         # 检测任务退出
                         if TASK_END_KEYWORDS[1] in lower_line:
                             debug_log(f"[DEBUG] Task closed: {line.strip()}")
                             f.seek(0, 2)
                             final_size = f.tell()
-                            return build_shadowbot_result(
-                                True, pid, robot_name, format_log_size(final_size), last_log
-                            )
+                            return build_finished_result(last_log, final_size)
                         # 检测引擎退出
                         if TASK_END_KEYWORDS[2] in lower_line:
                             debug_log(f"[DEBUG] Engine exited: {line.strip()}")
                             f.seek(0, 2)
                             final_size = f.tell()
-                            return build_shadowbot_result(
-                                True, pid, robot_name, format_log_size(final_size), last_log
-                            )
+                            return build_finished_result(last_log, final_size)
                 
                 # 更新文件位置
                 last_size = f.tell()
@@ -1037,7 +1191,9 @@ class MainWindow(QMainWindow):
         self._setup_ui()
 
         if self._saved_config.get('url'):
-            QApplication.instance().processEvents()
+            app = QApplication.instance()
+            if app:
+                app.processEvents()
             self._do_connect()
 
     def _setup_ui(self):
@@ -1086,7 +1242,7 @@ class MainWindow(QMainWindow):
 
         sep = QFrame()
         sep.setFixedHeight(1)
-        sep.setStyleSheet(f"background:#2E2E2E; margin:0 16px;")
+        sep.setStyleSheet("background:#2E2E2E; margin:0 16px;")
         v.addWidget(sep)
         v.addSpacing(6)
 
@@ -1103,7 +1259,7 @@ class MainWindow(QMainWindow):
         self._nav_btns = {}
         for pid, label in nav:
             btn = QPushButton(label)
-            btn.setCursor(Qt.PointingHandCursor)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setMinimumHeight(36)
             btn.clicked.connect(lambda _, p=pid: self._show_page(p))
             self._nav_btns[pid] = btn
@@ -1226,14 +1382,14 @@ class MainWindow(QMainWindow):
         btn_row = QHBoxLayout()
         self._conn_btn = QPushButton("连接")
         self._conn_btn.setFixedSize(80, 30)
-        self._conn_btn.setCursor(Qt.PointingHandCursor)
+        self._conn_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._conn_btn.setStyleSheet(self._primary_btn_style())
         self._conn_btn.clicked.connect(self._toggle_connection)
         btn_row.addWidget(self._conn_btn)
 
         self._reg_btn = QPushButton("Find ShadowBot")
         self._reg_btn.setFixedSize(100, 30)
-        self._reg_btn.setCursor(Qt.PointingHandCursor)
+        self._reg_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._reg_btn.setStyleSheet(self._ghost_btn_style())
         self._reg_btn.clicked.connect(self._find_shadowbot)
         btn_row.addWidget(self._reg_btn)
@@ -1252,7 +1408,7 @@ class MainWindow(QMainWindow):
 
         clr_btn = QPushButton("Clear")
         clr_btn.setFixedSize(52, 22)
-        clr_btn.setCursor(Qt.PointingHandCursor)
+        clr_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         clr_btn.setStyleSheet(self._ghost_btn_style())
         clr_btn.clicked.connect(self._clear_log)
         log_header.addWidget(clr_btn)
@@ -1312,7 +1468,7 @@ class MainWindow(QMainWindow):
 
         edit = QLineEdit(default)
         if password:
-            edit.setEchoMode(QLineEdit.Password)
+            edit.setEchoMode(QLineEdit.EchoMode.Password)
         edit.setPlaceholderText(placeholder)
         edit.setFixedHeight(28)
         edit.setStyleSheet(f"""
@@ -1338,11 +1494,13 @@ class MainWindow(QMainWindow):
             toggle_btn = QPushButton("显示")
             toggle_btn.setCheckable(True)
             toggle_btn.setFixedSize(52, 28)
-            toggle_btn.setCursor(Qt.PointingHandCursor)
+            toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             toggle_btn.setStyleSheet(self._ghost_btn_style())
 
             def toggle_password_visibility(checked: bool):
-                edit.setEchoMode(QLineEdit.Normal if checked else QLineEdit.Password)
+                edit.setEchoMode(
+                    QLineEdit.EchoMode.Normal if checked else QLineEdit.EchoMode.Password
+                )
                 toggle_btn.setText("隐藏" if checked else "显示")
 
             toggle_btn.toggled.connect(toggle_password_visibility)
@@ -1459,17 +1617,19 @@ class MainWindow(QMainWindow):
         msg = data.get("message", "")
         self._log_msg(f"[STOP_CLIENT] sending Ctrl+Alt+Q {msg}".strip())
         self._send_ctrl_alt_q()
-        if "令牌" in msg and self.ws_thread:
-            self.ws_thread.stop()
+        ws_thread = self.ws_thread
+        if "令牌" in msg and ws_thread:
+            ws_thread.stop()
 
     def _handle_request_token(self, data: dict):
         request_id = data.get("requestId", "")
         token = extract_shadowbot_token()
         self._log_msg(f"[REQUEST_TOKEN] requestId={request_id}, token={'found' if token else 'not found'}")
-        if self.ws_thread:
+        ws_thread = self.ws_thread
+        if ws_thread:
             self._send_ws_message({
                 "type": "TOKEN_RESPONSE",
-                "clientId": self.ws_thread.client_id,
+                "clientId": ws_thread.client_id,
                 "requestId": request_id,
                 "payload": {"token": token or ""}
             })
@@ -1483,14 +1643,24 @@ class MainWindow(QMainWindow):
         output: str,
     ):
         self._log_msg(f"{output}, waiting for task completion...")
-        self.ws_thread._suppress_monitor_sync = True
+        ws_thread = self.ws_thread
+        if not ws_thread:
+            self._send_cmd_result(
+                command_id=command_id,
+                execution_id=execution_id,
+                success=False,
+                output="WebSocket disconnected before ShadowBot wait started",
+            )
+            return
+
+        ws_thread._suppress_monitor_sync = True
         wait_thread = ShadowBotWaitThread(
             robot_uuid,
             pid,
             command_id,
             execution_id,
-            self.ws_thread,
-            self.ws_thread.client_id,
+            ws_thread,
+            ws_thread.client_id,
         )
         wait_thread.finished_result.connect(self._on_shadowbot_finished)
         wait_thread.start()
@@ -1592,8 +1762,9 @@ class MainWindow(QMainWindow):
         # 清理已完成的 wait thread，若全部完成则恢复 monitor_loop 的 tasklog 同步
         threads = getattr(self, '_shadowbot_wait_threads', [])
         self._shadowbot_wait_threads = [t for t in threads if t.isRunning()]
-        if not self._shadowbot_wait_threads and self.ws_thread:
-            self.ws_thread._suppress_monitor_sync = False
+        ws_thread = self.ws_thread
+        if not self._shadowbot_wait_threads and ws_thread:
+            ws_thread._suppress_monitor_sync = False
         success = False
         try:
             parsed_result = json.loads(result)
