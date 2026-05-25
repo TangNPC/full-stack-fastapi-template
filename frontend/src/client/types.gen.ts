@@ -46,6 +46,10 @@ export type AppPublic = {
     updated_at?: (string | null);
 };
 
+export type AppTimezoneResponse = {
+    timezone: string;
+};
+
 export type AppUpdate = {
     name?: (string | null);
     task_type?: (string | null);
@@ -90,6 +94,29 @@ export type ClientExecutionLogPublic = {
     execution_id: number;
     message: string;
     created_at?: (string | null);
+};
+
+export type ClientExecutionLogSearchMatch = {
+    id: number;
+    execution_id: number;
+    position: number;
+    created_at?: (string | null);
+};
+
+export type ClientExecutionLogSearchResponse = {
+    query: string;
+    total_logs: number;
+    total_matches: number;
+    matches: Array<ClientExecutionLogSearchMatch>;
+};
+
+export type ClientExecutionLogWindowResponse = {
+    logs: Array<ClientExecutionLogPublic>;
+    total: number;
+    window_start: number;
+    window_end: number;
+    has_more_before: boolean;
+    has_more_after: boolean;
 };
 
 export type ClientExecutionPublic = {
@@ -177,6 +204,11 @@ export type KickByTokenResponse = {
     kicked?: Array<(string)>;
 };
 
+export type LoginIn = {
+    username: string;
+    password: string;
+};
+
 export type LoginRecordPublic = {
     id: number;
     user_id?: (number | null);
@@ -184,11 +216,6 @@ export type LoginRecordPublic = {
     ip_address?: string;
     user_agent?: string;
     logged_in_at: string;
-};
-
-export type LoginIn = {
-    username: string;
-    password: string;
 };
 
 export type Message = {
@@ -622,13 +649,6 @@ export type AuthChangePasswordResponse = (Message);
 
 export type AuthGetPermissionsResponse = (UserPermissionsOut);
 
-export type LoginRecordsListLoginRecordsData = {
-    skip?: number;
-    limit?: number;
-};
-
-export type LoginRecordsListLoginRecordsResponse = (Array<LoginRecordPublic>);
-
 export type DashboardGetDashboardResponse = (DashboardStats);
 
 export type GetTerminalsResponse = (Array<TerminalClientInfo>);
@@ -662,16 +682,31 @@ export type GetClientExecutionsResponse = (Array<ClientExecutionPublic>);
 export type GetClientExecutionLogsEndpointData = {
     executionId: number;
     limit?: number;
-    skip?: number;
+    skip?: (number | null);
 };
 
-export type GetClientExecutionLogsEndpointResponse = (Array<ClientExecutionLogPublic>);
+export type GetClientExecutionLogsEndpointResponse = (ClientExecutionLogWindowResponse);
+
+export type SearchClientExecutionLogsEndpointData = {
+    executionId: number;
+    limit?: number;
+    query: string;
+};
+
+export type SearchClientExecutionLogsEndpointResponse = (ClientExecutionLogSearchResponse);
 
 export type DeleteClientExecutionEndpointData = {
     executionId: number;
 };
 
 export type DeleteClientExecutionEndpointResponse = (DeleteClientExecutionResponse);
+
+export type LoginRecordsListLoginRecordsData = {
+    limit?: number;
+    skip?: number;
+};
+
+export type LoginRecordsListLoginRecordsResponse = (Array<LoginRecordPublic>);
 
 export type RolesListRolesResponse = (Array<RolePublic>);
 
@@ -771,6 +806,12 @@ export type UsersAssignRoleData = {
 };
 
 export type UsersAssignRoleResponse = (AssignRoleSuccess);
+
+export type UtilsHealthCheckResponse = ({
+    [key: string]: (string);
+});
+
+export type UtilsGetAppTimezoneResponse = (AppTimezoneResponse);
 
 export type WinrobotGetAppsData = {
     name?: string;

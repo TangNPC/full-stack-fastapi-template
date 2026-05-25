@@ -265,6 +265,18 @@ export const AppPublicSchema = {
     title: 'AppPublic'
 } as const;
 
+export const AppTimezoneResponseSchema = {
+    properties: {
+        timezone: {
+            type: 'string',
+            title: 'Timezone'
+        }
+    },
+    type: 'object',
+    required: ['timezone'],
+    title: 'AppTimezoneResponse'
+} as const;
+
 export const AppUpdateSchema = {
     properties: {
         name: {
@@ -531,6 +543,100 @@ export const ClientExecutionLogPublicSchema = {
     title: 'ClientExecutionLogPublic'
 } as const;
 
+export const ClientExecutionLogSearchMatchSchema = {
+    properties: {
+        id: {
+            type: 'integer',
+            title: 'Id'
+        },
+        execution_id: {
+            type: 'integer',
+            title: 'Execution Id'
+        },
+        position: {
+            type: 'integer',
+            title: 'Position'
+        },
+        created_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Created At'
+        }
+    },
+    type: 'object',
+    required: ['id', 'execution_id', 'position'],
+    title: 'ClientExecutionLogSearchMatch'
+} as const;
+
+export const ClientExecutionLogSearchResponseSchema = {
+    properties: {
+        query: {
+            type: 'string',
+            title: 'Query'
+        },
+        total_logs: {
+            type: 'integer',
+            title: 'Total Logs'
+        },
+        total_matches: {
+            type: 'integer',
+            title: 'Total Matches'
+        },
+        matches: {
+            items: {
+                '$ref': '#/components/schemas/ClientExecutionLogSearchMatch'
+            },
+            type: 'array',
+            title: 'Matches'
+        }
+    },
+    type: 'object',
+    required: ['query', 'total_logs', 'total_matches', 'matches'],
+    title: 'ClientExecutionLogSearchResponse'
+} as const;
+
+export const ClientExecutionLogWindowResponseSchema = {
+    properties: {
+        logs: {
+            items: {
+                '$ref': '#/components/schemas/ClientExecutionLogPublic'
+            },
+            type: 'array',
+            title: 'Logs'
+        },
+        total: {
+            type: 'integer',
+            title: 'Total'
+        },
+        window_start: {
+            type: 'integer',
+            title: 'Window Start'
+        },
+        window_end: {
+            type: 'integer',
+            title: 'Window End'
+        },
+        has_more_before: {
+            type: 'boolean',
+            title: 'Has More Before'
+        },
+        has_more_after: {
+            type: 'boolean',
+            title: 'Has More After'
+        }
+    },
+    type: 'object',
+    required: ['logs', 'total', 'window_start', 'window_end', 'has_more_before', 'has_more_after'],
+    title: 'ClientExecutionLogWindowResponse'
+} as const;
+
 export const ClientExecutionPublicSchema = {
     properties: {
         id: {
@@ -709,6 +815,33 @@ export const ClientLogsResponseSchema = {
     title: 'ClientLogsResponse'
 } as const;
 
+export const DashboardDailyStatSchema = {
+    properties: {
+        date: {
+            type: 'string',
+            title: 'Date'
+        },
+        executions: {
+            type: 'integer',
+            title: 'Executions',
+            default: 0
+        },
+        success: {
+            type: 'integer',
+            title: 'Success',
+            default: 0
+        },
+        failed: {
+            type: 'integer',
+            title: 'Failed',
+            default: 0
+        }
+    },
+    type: 'object',
+    required: ['date'],
+    title: 'DashboardDailyStat'
+} as const;
+
 export const DashboardStatsSchema = {
     properties: {
         apps_count: {
@@ -768,30 +901,7 @@ export const DashboardStatsSchema = {
         },
         daily_stats: {
             items: {
-                properties: {
-                    date: {
-                        type: 'string',
-                        title: 'Date'
-                    },
-                    executions: {
-                        type: 'integer',
-                        title: 'Executions',
-                        default: 0
-                    },
-                    success: {
-                        type: 'integer',
-                        title: 'Success',
-                        default: 0
-                    },
-                    failed: {
-                        type: 'integer',
-                        title: 'Failed',
-                        default: 0
-                    }
-                },
-                type: 'object',
-                required: ['date'],
-                title: 'DashboardDailyStat'
+                '$ref': '#/components/schemas/DashboardDailyStat'
             },
             type: 'array',
             title: 'Daily Stats',
@@ -930,6 +1040,48 @@ export const LoginInSchema = {
     type: 'object',
     required: ['username', 'password'],
     title: 'LoginIn'
+} as const;
+
+export const LoginRecordPublicSchema = {
+    properties: {
+        id: {
+            type: 'integer',
+            title: 'Id'
+        },
+        user_id: {
+            anyOf: [
+                {
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'User Id'
+        },
+        username: {
+            type: 'string',
+            title: 'Username'
+        },
+        ip_address: {
+            type: 'string',
+            title: 'Ip Address',
+            default: ''
+        },
+        user_agent: {
+            type: 'string',
+            title: 'User Agent',
+            default: ''
+        },
+        logged_in_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Logged In At'
+        }
+    },
+    type: 'object',
+    required: ['id', 'username', 'logged_in_at'],
+    title: 'LoginRecordPublic'
 } as const;
 
 export const MessageSchema = {

@@ -6,6 +6,8 @@ from sqlmodel import select
 from app.core.time import now_in_app_timezone
 from app.executions.models import ClientExecution, ClientExecutionLog
 
+ENGINE_IDLE_RESULT_MESSAGE = "Engine reported idle before CMD_RESULT was received."
+
 
 def _utcnow() -> datetime:
     return now_in_app_timezone()
@@ -51,11 +53,37 @@ async def finish_client_execution(
     status: str,
     result_message: str | None = None,
     extra_info: str | None = None,
+    append_result_log: bool = True,
 ) -> ClientExecution | None:
     """Mark a client execution as completed (success/failed)."""
     execution = await session.get(ClientExecution, execution_id)
     if not execution:
         return None
+
+    if execution.finished_at is not None:
+        if (
+            execution.status == status
+            and execution.result_message == result_message
+            and execution.extra_info == extra_info
+        ):
+            return execution
+
+        can_override_idle_fallback = (
+            execution.status == "failed"
+            and execution.result_message == ENGINE_IDLE_RESULT_MESSAGE
+            and result_message
+            and result_message != ENGINE_IDLE_RESULT_MESSAGE
+        )
+        if not can_override_idle_fallback:
+            return execution
+
+        await session.execute(
+            delete(ClientExecutionLog).where(
+                ClientExecutionLog.execution_id == execution_id,
+                ClientExecutionLog.message == f"[ERROR] {ENGINE_IDLE_RESULT_MESSAGE}",
+            )
+        )
+
     now = _utcnow()
     execution.status = status
     execution.finished_at = now
@@ -67,6 +95,15 @@ async def finish_client_execution(
     if extra_info:
         execution.extra_info = extra_info
     session.add(execution)
+    if result_message and append_result_log:
+        level = "RESULT" if status == "success" else "ERROR"
+        session.add(
+            ClientExecutionLog(
+                execution_id=execution_id,
+                message=f"[{level}] {result_message}",
+                created_at=now,
+            )
+        )
     await session.commit()
     await session.refresh(execution)
     return execution

@@ -105,3 +105,7 @@ class ClientExecutionLogSearchResponse(CustomModel):
 
 class DeleteClientExecutionResponse(SQLModel):
     success: bool = True
+
+
+class AppTimezoneResponse(CustomModel):
+    timezone: str

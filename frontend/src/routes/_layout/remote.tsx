@@ -18,7 +18,7 @@ import {
   Trash2,
   Unlink,
 } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   type ClientExecutionLogPublic,
@@ -28,10 +28,14 @@ import {
   type TerminalClientInfo,
   type TerminalTokenPublic,
   TerminalTokensService,
+  UtilsService,
   type WinrobotApp,
   WinrobotService,
 } from "@/client"
-import { ExecutionLogDialog } from "@/components/execution-log-dialog"
+import {
+  ExecutionLogDialog,
+  getLogLevel,
+} from "@/components/execution-log-dialog"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -85,9 +89,15 @@ const POLL_INTERVAL = 5000
 const HISTORY_LOG_PAGE_SIZE = 500
 const HISTORY_LOG_REFRESH_INTERVAL = 3000
 
-function formatDateTime(value: string | null | undefined) {
+function formatDateTime(
+  value: string | null | undefined,
+  timeZone: string | undefined,
+) {
   if (!value) return "-"
-  return new Date(value).toLocaleString()
+  return new Date(value).toLocaleString("zh-CN", {
+    hour12: false,
+    timeZone,
+  })
 }
 
 function formatDuration(seconds: number | null | undefined) {
@@ -143,6 +153,8 @@ type ShadowBotResult = {
   taskLog?: string
   error?: string
 }
+
+type LogLevelFilter = "all" | "debug" | "info" | "warn" | "error"
 
 function getExecutionStatusVariant(status: string) {
   switch (status) {
@@ -834,6 +846,10 @@ function Remote() {
     useState<ClientExecution | null>(null)
   const [liveLogClientId, setLiveLogClientId] = useState<string | null>(null)
   const [liveLogClientName, setLiveLogClientName] = useState("")
+  const [logLevelFilter, setLogLevelFilter] = useState<LogLevelFilter>("all")
+  const [liveLogSearchQuery, setLiveLogSearchQuery] = useState("")
+  const [liveLogSearchMatches, setLiveLogSearchMatches] = useState<number[]>([])
+  const [liveLogSearchActiveIndex, setLiveLogSearchActiveIndex] = useState(0)
   const [activeTab, setActiveTab] = useState("terminals")
   const [historySearch, setHistorySearch] = useState("")
   const [historyExecution, setHistoryExecution] =
@@ -866,6 +882,12 @@ function Remote() {
     refetchInterval: POLL_INTERVAL,
   })
 
+  const { data: appTimezone } = useQuery<string>({
+    queryKey: ["app-timezone"],
+    queryFn: async () => (await UtilsService.getAppTimezone()).timezone || "UTC",
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+
   const terminalList: TerminalClientInfo[] = Array.isArray(terminals)
     ? terminals
     : []
@@ -881,7 +903,7 @@ function Remote() {
     refetchInterval: 3000,
   })
 
-  const liveLogs: string[] = (() => {
+  const liveLogs: string[] = useMemo(() => {
     const raw = liveLogData?.logs
     if (!Array.isArray(raw)) return []
     return raw.map((entry: any) =>
@@ -889,7 +911,7 @@ function Remote() {
         ? entry
         : entry.message || entry.text || JSON.stringify(entry),
     )
-  })()
+  }, [liveLogData?.logs])
 
   const { data: executions = [], isLoading: executionsLoading } = useQuery<
     ClientExecution[]
@@ -932,6 +954,8 @@ function Remote() {
     : `${liveLogClientName} / ${(liveLogClientId || "").slice(0, 8)}...`
   const activeHistoryMatchPosition =
     historyLogSearchMatches[historyLogSearchActiveIndex]?.position ?? null
+  const activeLiveMatchIndex =
+    liveLogSearchMatches[liveLogSearchActiveIndex] ?? null
   const activeHistoryMatchLocalIndex =
     activeHistoryMatchPosition != null &&
     historyLogWindow &&
@@ -940,6 +964,18 @@ function Remote() {
       ? activeHistoryMatchPosition - historyLogWindow.window_start
       : null
   const dialogLogs = isHistoryDialogOpen ? historyLogs : liveLogs
+  const visibleDialogEntries = useMemo(() => {
+    const entries = dialogLogs.map((log, index) => ({
+      log,
+      index,
+      level: getLogLevel(log),
+    }))
+    if (logLevelFilter === "all") {
+      return entries
+    }
+    return entries.filter((entry) => entry.level === logLevelFilter)
+  }, [dialogLogs, logLevelFilter])
+  const visibleDialogLogs = visibleDialogEntries.map((entry) => entry.log)
   const dialogLoading = isHistoryDialogOpen ? historyLogLoading : liveLogLoading
   const normalizedHistorySearch = historySearch.trim().toLowerCase()
   const filteredExecutions = normalizedHistorySearch
@@ -1075,6 +1111,9 @@ function Remote() {
 
       setHistoryLogSearchActiveIndex(matchIndex)
       pendingHistoryMatchPositionRef.current = match.position
+      if (logLevelFilter !== "all") {
+        return
+      }
       const totalLogs =
         totalLogsOverride ||
         historyLogSearchTotalLogs ||
@@ -1112,6 +1151,15 @@ function Remote() {
     [historyLogSearchActiveIndex, historyLogSearchMatches.length, jumpToHistoryMatch],
   )
 
+  const moveLiveMatch = useCallback((direction: 1 | -1) => {
+    if (liveLogSearchMatches.length === 0) return
+    setLiveLogSearchActiveIndex((current) =>
+      direction === 1
+        ? (current + 1) % liveLogSearchMatches.length
+        : (current - 1 + liveLogSearchMatches.length) % liveLogSearchMatches.length,
+    )
+  }, [liveLogSearchMatches.length])
+
   const performHistoryLogSearch = useCallback(
     async (query: string) => {
       setHistoryLogSearchQuery(query)
@@ -1122,6 +1170,29 @@ function Remote() {
         setHistoryLogSearchTotalMatches(0)
         setHistoryLogSearchActiveIndex(0)
         pendingHistoryMatchPositionRef.current = null
+        return
+      }
+
+      if (logLevelFilter !== "all") {
+        const matches = visibleDialogLogs.reduce<ClientExecutionLogSearchMatch[]>(
+          (result, message, visibleIndex) => {
+            const rawIndex = visibleDialogEntries[visibleIndex]?.index ?? visibleIndex
+            if (message.toLowerCase().includes(keyword.toLowerCase())) {
+              result.push({
+                id: rawIndex,
+                execution_id: historyExecution.id,
+                position: rawIndex,
+              })
+            }
+            return result
+          },
+          [],
+        )
+        setHistoryLogSearchMatches(matches)
+        setHistoryLogSearchTotalLogs(visibleDialogLogs.length)
+        setHistoryLogSearchTotalMatches(matches.length)
+        setHistoryLogSearchActiveIndex(0)
+        pendingHistoryMatchPositionRef.current = matches[0]?.position ?? null
         return
       }
 
@@ -1145,8 +1216,45 @@ function Remote() {
         setHistoryLogSearchLoading(false)
       }
     },
-    [historyExecution, jumpToHistoryMatch, toast],
+    [
+      historyExecution,
+      jumpToHistoryMatch,
+      logLevelFilter,
+      toast,
+      visibleDialogEntries,
+      visibleDialogLogs,
+    ],
   )
+
+  useEffect(() => {
+    const keyword = liveLogSearchQuery.trim().toLowerCase()
+    if (!keyword) {
+      setLiveLogSearchMatches([])
+      setLiveLogSearchActiveIndex(0)
+      return
+    }
+
+    const matches = visibleDialogEntries.reduce<number[]>((result, entry) => {
+      const log = entry.log
+      if (log.toLowerCase().includes(keyword)) {
+        result.push(entry.index)
+      }
+      return result
+    }, [])
+
+    setLiveLogSearchMatches(matches)
+    setLiveLogSearchActiveIndex((current) => {
+      if (matches.length === 0) return 0
+      return Math.min(current, matches.length - 1)
+    })
+  }, [liveLogSearchQuery, visibleDialogEntries])
+
+  useEffect(() => {
+    if (!historyExecution || !historyLogSearchQuery.trim()) {
+      return
+    }
+    void performHistoryLogSearch(historyLogSearchQuery)
+  }, [historyExecution, historyLogSearchQuery, logLevelFilter, performHistoryLogSearch])
 
   const handleRefresh = () => {
     void refetchTerminals()
@@ -1514,7 +1622,7 @@ function Remote() {
                       </TableCell>
 
                       <TableCell className="py-2.5 text-xs text-muted-foreground">
-                        {formatDateTime(execution.started_at)}
+                        {formatDateTime(execution.started_at, appTimezone)}
                       </TableCell>
 
                       <TableCell className="py-2.5 text-xs text-muted-foreground">
@@ -1584,6 +1692,10 @@ function Remote() {
           if (!open) {
             setLiveLogClientId(null)
             setLiveLogClientName("")
+            setLogLevelFilter("all")
+            setLiveLogSearchQuery("")
+            setLiveLogSearchMatches([])
+            setLiveLogSearchActiveIndex(0)
             setHistoryExecution(null)
             setHistoryLogWindow(null)
           }
@@ -1596,39 +1708,58 @@ function Remote() {
             : dialogLogs
         }
         isLoading={dialogLoading}
-        searchQuery={isHistoryDialogOpen ? historyLogSearchQuery : ""}
+        searchQuery={isHistoryDialogOpen ? historyLogSearchQuery : liveLogSearchQuery}
         searchPlaceholder={
-          isHistoryDialogOpen ? "搜索全部历史日志..." : "搜索当前日志窗口..."
+          isHistoryDialogOpen ? "搜索全部历史日志..." : "搜索当前实时日志..."
         }
         searchResultText={
-          isHistoryDialogOpen && historyLogSearchQuery.trim()
-            ? historyLogSearchTotalMatches === 0
-              ? "0"
-              : historyLogSearchTotalMatches > historyLogSearchMatches.length
-                ? `${historyLogSearchActiveIndex + 1}/${historyLogSearchMatches.length} · 共${historyLogSearchTotalMatches}`
-                : `${historyLogSearchActiveIndex + 1}/${historyLogSearchTotalMatches}`
-            : undefined
+          isHistoryDialogOpen
+            ? historyLogSearchQuery.trim()
+              ? historyLogSearchTotalMatches === 0
+                ? "0"
+                : historyLogSearchTotalMatches > historyLogSearchMatches.length
+                  ? `${historyLogSearchActiveIndex + 1}/${historyLogSearchMatches.length} · 共${historyLogSearchTotalMatches}`
+                  : `${historyLogSearchActiveIndex + 1}/${historyLogSearchTotalMatches}`
+              : undefined
+            : liveLogSearchQuery.trim()
+              ? liveLogSearchMatches.length === 0
+                ? "0"
+                : `${liveLogSearchActiveIndex + 1}/${liveLogSearchMatches.length}`
+              : undefined
         }
         searchCanNavigate={
-          isHistoryDialogOpen && historyLogSearchMatches.length > 0
+          isHistoryDialogOpen
+            ? historyLogSearchMatches.length > 0
+            : liveLogSearchMatches.length > 0
         }
         isSearching={
           isHistoryDialogOpen && historyLogSearchLoading
         }
-        highlightedIndex={isHistoryDialogOpen ? activeHistoryMatchLocalIndex : null}
+        highlightedIndex={
+          isHistoryDialogOpen ? activeHistoryMatchLocalIndex : activeLiveMatchIndex
+        }
+        showLevelFilter
+        levelFilter={logLevelFilter}
+        onLevelFilterChange={(value) => setLogLevelFilter(value)}
         onSearchChange={(value) => {
           if (isHistoryDialogOpen) {
             void performHistoryLogSearch(value)
+          } else {
+            setLiveLogSearchQuery(value)
           }
         }}
         onSearchNext={() => {
           if (isHistoryDialogOpen) {
             void moveHistoryMatch(1)
+          } else {
+            moveLiveMatch(1)
           }
         }}
         onSearchPrev={() => {
           if (isHistoryDialogOpen) {
             void moveHistoryMatch(-1)
+          } else {
+            moveLiveMatch(-1)
           }
         }}
         hasMoreBefore={isHistoryDialogOpen && !!historyLogWindow?.has_more_before}

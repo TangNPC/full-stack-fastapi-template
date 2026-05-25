@@ -699,7 +699,13 @@ class WebSocketThread(QThread):
 #  .tasklog 二进制文件解析
 # ──────────────────────────────────────────────────────
 TASKLOG_HEADER_SIZE = 13
-TASKLOG_RECORD_TYPES = {0x02, 0x04}
+TASKLOG_RECORD_TYPES = {0x01, 0x02, 0x03, 0x04}
+TASKLOG_LEVEL_LABELS = {
+    0x01: "DEBUG",
+    0x02: "INFO",
+    0x03: "WARN",
+    0x04: "ERROR",
+}
 TASK_START_KEYWORDS = ("task continue", "new task", "robot task test started")
 TASK_END_KEYWORDS = ("task end", "robot task test closed", "xbot engine exited")
 
@@ -726,6 +732,7 @@ def parse_tasklog_data(data: bytes) -> list:
         records.append({
             'index': len(records),
             'type': record_type,
+            'level': TASKLOG_LEVEL_LABELS.get(record_type, "INFO"),
             'header1': header1,
             'header2': header2,
             'text': text_str,
@@ -794,7 +801,15 @@ def format_tasklog_sync_lines(records: list[dict]) -> list[str]:
     from datetime import datetime
 
     now_str = datetime.now().strftime("%H:%M:%S")
-    return [f"[{now_str}] {record['text']}" for record in records]
+    lines = []
+    for record in records:
+        level = str(record.get("level", "INFO")).upper()
+        text = str(record.get("text", ""))
+        if level == "INFO":
+            lines.append(f"[{now_str}] {text}")
+        else:
+            lines.append(f"[{now_str}] [{level}] {text}")
+    return lines
 
 
 def extract_shadowbot_exit_code(line: str) -> int | None:
@@ -1183,6 +1198,7 @@ class MainWindow(QMainWindow):
 
         self.ws_thread    = None
         self.is_connected = False
+        self.is_connecting = False
         self._active_execution_id: str = ""
 
         # 加载保存的配置
@@ -1546,12 +1562,15 @@ class MainWindow(QMainWindow):
         """
 
     def _toggle_connection(self):
-        if self.is_connected:
+        if self.is_connected or self.is_connecting:
             self._do_disconnect()
         else:
             self._do_connect()
 
     def _do_connect(self):
+        if self.is_connecting or self.is_connected:
+            return
+
         url = sanitize_ws_url(self._url_input[1].text())
         token = self._tok_input[1].text().strip()
         client_name = self._name_input[1].text().strip()
@@ -1567,8 +1586,13 @@ class MainWindow(QMainWindow):
         })
         save_config(config)
 
-        self._conn_btn.setEnabled(False)
-        self._conn_btn.setText("连接中…")
+        self.is_connecting = True
+        self._conn_btn.setEnabled(True)
+        self._conn_btn.setText("取消连接")
+        self._conn_btn.setStyleSheet(self._danger_btn_style())
+        self._set_connection_inputs_enabled(False)
+        self._set_status_label("连接中", C_BLUE)
+        self._set_sidebar_status("● 连接中", C_BLUE)
         self._log_msg("connecting...")
 
         self.ws_thread = WebSocketThread(url, token or None, client_name or None)
@@ -1580,31 +1604,46 @@ class MainWindow(QMainWindow):
         self.ws_thread.start()
 
     def _do_disconnect(self):
+        was_connecting = self.is_connecting
+        self.is_connecting = False
         if self.ws_thread:
             self.ws_thread.stop()
             self.ws_thread = None
         self._set_connected(False)
-        self._log_msg("disconnected.")
+        self._log_msg("connection cancelled." if was_connecting else "disconnected.")
 
     def _on_connected(self):
         url = self._url_input[1].text()
         cid = self.ws_thread.client_id if self.ws_thread else 'unknown'
         self._srv_val.setText(url)
         self._cid_val.setText(cid)
+        self.is_connecting = False
         self._set_connected(True)
         self._log_msg(f"connected  id={cid}")
 
     def _on_retrying(self, count: int):
-        self._conn_btn.setText(f"重连({count})")
-        self._set_status_label("重连中", C_TEXT_S)
+        self.is_connecting = True
+        self._conn_btn.setText("取消连接")
+        self._conn_btn.setStyleSheet(self._danger_btn_style())
+        self._conn_btn.setEnabled(True)
+        self._set_connection_inputs_enabled(False)
+        self._set_status_label(f"重连中({count})", C_BLUE)
+        self._set_sidebar_status(f"● 重连中({count})", C_BLUE)
 
     def _on_disconnected(self):
+        self.is_connecting = False
         self._set_connected(False)
+        self.ws_thread = None
         self._log_msg("disconnected.")
 
     def _on_error(self, err: str):
+        self.is_connecting = False
         self._conn_btn.setEnabled(True)
         self._conn_btn.setText("连接")
+        self._conn_btn.setStyleSheet(self._primary_btn_style())
+        self._set_connection_inputs_enabled(True)
+        self._set_status_label("连接失败", C_RED)
+        self._set_sidebar_status("● 连接失败", C_RED)
         self._log_msg(f"error: {err}")
 
     def _handle_error_message(self, data: dict):

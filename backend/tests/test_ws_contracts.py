@@ -1,10 +1,11 @@
 import asyncio
 from datetime import datetime
 
-from sqlmodel import Session, delete
+from sqlmodel import Session, delete, select
 
 from app import models  # noqa: F401 - ensure SQLModel relationships are registered
 from app.core.db import engine
+from app.executions.client_service import finish_client_execution
 from app.executions.models import ClientExecution, ClientExecutionLog
 from app.main import app
 from app.ws.router import (
@@ -19,6 +20,26 @@ from app.ws.router import (
 
 def run(coro):
     return asyncio.run(coro)
+
+
+class AsyncSessionAdapter:
+    def __init__(self, session: Session):
+        self._session = session
+
+    def add(self, instance):
+        self._session.add(instance)
+
+    async def get(self, model, identity):
+        return self._session.get(model, identity)
+
+    async def execute(self, statement):
+        return self._session.execute(statement)
+
+    async def commit(self):
+        self._session.commit()
+
+    async def refresh(self, instance):
+        self._session.refresh(instance)
 
 
 def setup_function() -> None:
@@ -58,6 +79,7 @@ def test_ws_openapi_paths_use_api_v1_prefix() -> None:
     assert "/api/v1/remote/executions" in paths
     assert "/api/v1/remote/executions/{execution_id}/logs" in paths
     assert "/api/v1/remote/executions/{execution_id}" in paths
+    assert "/api/v1/utils/app-timezone/" in paths
 
     assert "/v1/terminals" not in paths
     assert "/v1/logs/{client_id}" not in paths
@@ -207,3 +229,87 @@ def test_search_client_execution_logs_endpoint_returns_global_positions() -> Non
     assert result.total_logs == 5
     assert result.total_matches == 2
     assert [match.position for match in result.matches] == [1, 3]
+
+
+def test_finish_client_execution_appends_result_log() -> None:
+    with Session(engine) as session:
+        execution = ClientExecution(
+            client_id="client-d",
+            client_name="终端D",
+            app_id="app-4",
+            app_name="应用D",
+            status="running",
+            started_at=datetime(2026, 5, 23, 12, 0, 0),
+            created_at=datetime(2026, 5, 23, 11, 59, 0),
+        )
+        session.add(execution)
+        session.commit()
+        session.refresh(execution)
+        execution_id = execution.id
+
+        run(
+            finish_client_execution(
+                AsyncSessionAdapter(session),
+                execution_id,
+                status="failed",
+                result_message="task crashed",
+            )
+        )
+
+        logs = list(
+            session.exec(
+                select(ClientExecutionLog).where(
+                    ClientExecutionLog.execution_id == execution_id
+                )
+            ).all()
+        )
+
+    assert len(logs) == 1
+    assert logs[0].message == "[ERROR] task crashed"
+
+
+def test_finish_client_execution_allows_cmd_result_to_replace_idle_fallback() -> None:
+    with Session(engine) as session:
+        execution = ClientExecution(
+            client_id="client-e",
+            client_name="终端E",
+            app_id="app-5",
+            app_name="应用E",
+            status="running",
+            started_at=datetime(2026, 5, 23, 13, 0, 0),
+            created_at=datetime(2026, 5, 23, 12, 59, 0),
+        )
+        session.add(execution)
+        session.commit()
+        session.refresh(execution)
+        execution_id = execution.id
+
+        run(
+            finish_client_execution(
+                AsyncSessionAdapter(session),
+                execution_id,
+                status="failed",
+                result_message="Engine reported idle before CMD_RESULT was received.",
+            )
+        )
+        run(
+            finish_client_execution(
+                AsyncSessionAdapter(session),
+                execution_id,
+                status="success",
+                result_message="task completed",
+            )
+        )
+
+        session.refresh(execution)
+        logs = list(
+            session.exec(
+                select(ClientExecutionLog).where(
+                    ClientExecutionLog.execution_id == execution_id
+                )
+            ).all()
+        )
+
+    assert execution.status == "success"
+    assert execution.result_message == "task completed"
+    assert [log.message for log in logs] == ["[RESULT] task completed"]
