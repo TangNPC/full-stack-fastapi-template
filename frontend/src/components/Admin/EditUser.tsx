@@ -107,10 +107,15 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
         submitData.password = data.password
       }
 
-      await UsersService.updateUser({ userId: user.id, requestBody: submitData })
+      await UsersService.updateUser({
+        userId: user.id,
+        requestBody: submitData,
+      })
 
       const nextRoleId =
-        data.role_id && data.role_id !== "__none__" ? Number(data.role_id) : null
+        data.role_id && data.role_id !== "__none__"
+          ? Number(data.role_id)
+          : null
 
       if (nextRoleId !== user.role_id) {
         await UsersService.assignRole({
@@ -161,7 +166,12 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                       用户名 <span className="text-destructive">*</span>
                     </FormLabel>
                     <FormControl>
-                      <Input placeholder="用户名" type="text" {...field} required />
+                      <Input
+                        placeholder="用户名"
+                        type="text"
+                        {...field}
+                        required
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -176,7 +186,12 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                       邮箱 <span className="text-destructive">*</span>
                     </FormLabel>
                     <FormControl>
-                      <Input placeholder="邮箱" type="email" {...field} required />
+                      <Input
+                        placeholder="邮箱"
+                        type="email"
+                        {...field}
+                        required
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

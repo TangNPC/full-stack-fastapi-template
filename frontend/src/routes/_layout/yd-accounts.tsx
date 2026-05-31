@@ -1,39 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
+import { Link, Plus, RefreshCw, Star, Trash2, Unlink } from "lucide-react"
 import { useState } from "react"
-import { Plus, RefreshCw, Trash2, Link, Unlink, Star } from "lucide-react"
 
-import {
-  type YDAccountPublic,
-  YdAccountsService,
-} from "@/client"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { LoadingButton } from "@/components/ui/loading-button"
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { type YDAccountPublic, YdAccountsService } from "@/client"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,6 +14,33 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { LoadingButton } from "@/components/ui/loading-button"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import {
   Tooltip,
   TooltipContent,
@@ -61,12 +58,21 @@ export const Route = createFileRoute("/_layout/yd-accounts")({
 })
 
 function statusBadge(status?: string) {
-  const map: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
+  const map: Record<
+    string,
+    {
+      label: string
+      variant: "default" | "secondary" | "destructive" | "outline"
+    }
+  > = {
     online: { label: "在线", variant: "default" },
     offline: { label: "离线", variant: "secondary" },
     connecting: { label: "连接中", variant: "outline" },
   }
-  const s = map[status || ""] || { label: status || "未知", variant: "outline" as const }
+  const s = map[status || ""] || {
+    label: status || "未知",
+    variant: "outline" as const,
+  }
   return <Badge variant={s.variant}>{s.label}</Badge>
 }
 
@@ -102,7 +108,8 @@ function YdAccounts() {
   })
 
   const deleteMutation = useMutation({
-    mutationFn: (id: number) => YdAccountsService.deleteAccount({ accountId: id }),
+    mutationFn: (id: number) =>
+      YdAccountsService.deleteAccount({ accountId: id }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["yd-accounts"] })
       setDeleteTarget(null)
@@ -111,20 +118,26 @@ function YdAccounts() {
   })
 
   const connectMutation = useMutation({
-    mutationFn: (id: number) => YdAccountsService.connectAccount({ accountId: id }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["yd-accounts"] }),
+    mutationFn: (id: number) =>
+      YdAccountsService.connectAccount({ accountId: id }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["yd-accounts"] }),
     onError: (err) => toast.showErrorToast(String(err)),
   })
 
   const disconnectMutation = useMutation({
-    mutationFn: (id: number) => YdAccountsService.disconnectAccount({ accountId: id }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["yd-accounts"] }),
+    mutationFn: (id: number) =>
+      YdAccountsService.disconnectAccount({ accountId: id }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["yd-accounts"] }),
     onError: (err) => toast.showErrorToast(String(err)),
   })
 
   const setDefaultMutation = useMutation({
-    mutationFn: (id: number) => YdAccountsService.setDefaultAccount({ accountId: id }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["yd-accounts"] }),
+    mutationFn: (id: number) =>
+      YdAccountsService.setDefaultAccount({ accountId: id }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["yd-accounts"] }),
     onError: (err) => toast.showErrorToast(String(err)),
   })
 
@@ -165,7 +178,9 @@ function YdAccounts() {
                 <Input
                   id="username"
                   value={form.username}
-                  onChange={(e) => setForm({ ...form, username: e.target.value })}
+                  onChange={(e) =>
+                    setForm({ ...form, username: e.target.value })
+                  }
                   placeholder="手机号/邮箱"
                 />
               </div>
@@ -175,7 +190,9 @@ function YdAccounts() {
                   id="password"
                   type="password"
                   value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  onChange={(e) =>
+                    setForm({ ...form, password: e.target.value })
+                  }
                   placeholder="登录密码"
                 />
               </div>
@@ -197,95 +214,114 @@ function YdAccounts() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => queryClient.invalidateQueries({ queryKey: ["yd-accounts"] })}
+          onClick={() =>
+            queryClient.invalidateQueries({ queryKey: ["yd-accounts"] })
+          }
         >
           <RefreshCw className="size-4" /> 刷新
         </Button>
       </div>
 
       <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>账号名称</TableHead>
-              <TableHead>用户名</TableHead>
-              <TableHead>状态</TableHead>
-              <TableHead>最后登录</TableHead>
-              <TableHead className="w-20">操作</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {accounts?.map((a) => (
-              <TableRow key={a.id}>
-                <TableCell className="font-medium">
-                  {a.name || a.username}
-                  {a.is_default && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Star className="size-3.5 inline ml-1.5 text-amber-500 fill-amber-500" />
-                      </TooltipTrigger>
-                      <TooltipContent>默认账号</TooltipContent>
-                    </Tooltip>
-                  )}
-                </TableCell>
-                <TableCell>{a.username}</TableCell>
-                <TableCell>{statusBadge(a.status)}</TableCell>
-                <TableCell className="text-muted-foreground">{a.last_login || "-"}</TableCell>
-                <TableCell>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="size-8">
-                        ···
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {a.status !== "online" ? (
-                        <DropdownMenuItem onClick={() => connectMutation.mutate(a.id)}>
-                          <Link className="size-4" /> 连接
-                        </DropdownMenuItem>
-                      ) : (
-                        <DropdownMenuItem onClick={() => disconnectMutation.mutate(a.id)}>
-                          <Unlink className="size-4" /> 断开
-                        </DropdownMenuItem>
-                      )}
-                      {!a.is_default && (
-                        <DropdownMenuItem onClick={() => setDefaultMutation.mutate(a.id)}>
-                          <Star className="size-4" /> 设为默认
-                        </DropdownMenuItem>
-                      )}
+        <TableHeader>
+          <TableRow>
+            <TableHead>账号名称</TableHead>
+            <TableHead>用户名</TableHead>
+            <TableHead>状态</TableHead>
+            <TableHead>最后登录</TableHead>
+            <TableHead className="w-20">操作</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {accounts?.map((a) => (
+            <TableRow key={a.id}>
+              <TableCell className="font-medium">
+                {a.name || a.username}
+                {a.is_default && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Star className="ml-1.5 inline size-3.5 fill-primary text-primary" />
+                    </TooltipTrigger>
+                    <TooltipContent>默认账号</TooltipContent>
+                  </Tooltip>
+                )}
+              </TableCell>
+              <TableCell>{a.username}</TableCell>
+              <TableCell>{statusBadge(a.status)}</TableCell>
+              <TableCell className="text-muted-foreground">
+                {a.last_login || "-"}
+              </TableCell>
+              <TableCell>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="size-8">
+                      ···
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {a.status !== "online" ? (
                       <DropdownMenuItem
-                        className="text-destructive"
-                        onClick={() => setDeleteTarget(a)}
+                        onClick={() => connectMutation.mutate(a.id)}
                       >
-                        <Trash2 className="size-4" /> 删除
+                        <Link className="size-4" /> 连接
                       </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            ))}
-            {(!accounts || accounts.length === 0) && (
-              <TableRow>
-                <TableCell colSpan={5} className="text-center text-muted-foreground">
-                  暂无账号，点击"添加账号"开始
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+                    ) : (
+                      <DropdownMenuItem
+                        onClick={() => disconnectMutation.mutate(a.id)}
+                      >
+                        <Unlink className="size-4" /> 断开
+                      </DropdownMenuItem>
+                    )}
+                    {!a.is_default && (
+                      <DropdownMenuItem
+                        onClick={() => setDefaultMutation.mutate(a.id)}
+                      >
+                        <Star className="size-4" /> 设为默认
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      className="text-destructive"
+                      onClick={() => setDeleteTarget(a)}
+                    >
+                      <Trash2 className="size-4" /> 删除
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </TableCell>
+            </TableRow>
+          ))}
+          {(!accounts || accounts.length === 0) && (
+            <TableRow>
+              <TableCell
+                colSpan={5}
+                className="text-center text-muted-foreground"
+              >
+                暂无账号，点击"添加账号"开始
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
 
-      <AlertDialog open={!!deleteTarget} onOpenChange={() => setDeleteTarget(null)}>
+      <AlertDialog
+        open={!!deleteTarget}
+        onOpenChange={() => setDeleteTarget(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
             <AlertDialogDescription>
-              确定要删除账号 "{deleteTarget?.name || deleteTarget?.username}" 吗？此操作不可撤销。
+              确定要删除账号 "{deleteTarget?.name || deleteTarget?.username}"
+              吗？此操作不可撤销。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive hover:bg-destructive/90"
-              onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
+              onClick={() =>
+                deleteTarget && deleteMutation.mutate(deleteTarget.id)
+              }
             >
               删除
             </AlertDialogAction>

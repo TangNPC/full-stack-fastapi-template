@@ -15,7 +15,7 @@ import {
   SidebarHeader,
 } from "@/components/ui/sidebar"
 import useAuth from "@/hooks/useAuth"
-import { NavMain, type NavGroupItem } from "./NavMain"
+import { type NavGroupItem, NavMain } from "./NavMain"
 import { NavProjects } from "./NavProjects"
 import { User } from "./User"
 

@@ -48,7 +48,7 @@ export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
       {
-        title: "Log In - FastAPI Template",
+        title: "登录 - XbotProject",
       },
     ],
   }),
@@ -90,7 +90,7 @@ function Login() {
           className="flex flex-col gap-6"
         >
           <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="text-2xl font-bold">Login to your account</h1>
+            <h1 className="text-2xl font-bold">登录 XbotProject</h1>
           </div>
 
           <div className="grid gap-4">
@@ -99,11 +99,11 @@ function Login() {
               name="username"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Username</FormLabel>
+                  <FormLabel>用户名</FormLabel>
                   <FormControl>
                     <Input
                       data-testid="username-input"
-                      placeholder="Enter your username"
+                      placeholder="输入用户名"
                       type="text"
                       {...field}
                     />
@@ -119,18 +119,18 @@ function Login() {
               render={({ field }) => (
                 <FormItem>
                   <div className="flex items-center">
-                    <FormLabel>Password</FormLabel>
+                    <FormLabel>密码</FormLabel>
                     <RouterLink
                       to="/recover-password"
                       className="ml-auto text-sm underline-offset-4 hover:underline"
                     >
-                      Forgot your password?
+                      忘记密码？
                     </RouterLink>
                   </div>
                   <FormControl>
                     <PasswordInput
                       data-testid="password-input"
-                      placeholder="Password"
+                      placeholder="输入密码"
                       {...field}
                     />
                   </FormControl>
@@ -140,14 +140,14 @@ function Login() {
             />
 
             <LoadingButton type="submit" loading={loginMutation.isPending}>
-              Log In
+              登录
             </LoadingButton>
           </div>
 
           <div className="text-center text-sm">
-            Don't have an account yet?{" "}
+            还没有账号？{" "}
             <RouterLink to="/signup" className="underline underline-offset-4">
-              Sign up
+              创建账号
             </RouterLink>
           </div>
         </form>

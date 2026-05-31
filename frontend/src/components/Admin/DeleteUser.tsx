@@ -61,7 +61,8 @@ const DeleteUser = ({ id, onSuccess }: DeleteUserProps) => {
           <DialogHeader>
             <DialogTitle>删除用户</DialogTitle>
             <DialogDescription>
-              该用户的所有数据将被 <strong>永久删除。</strong> 确定要继续吗？此操作不可撤销。
+              该用户的所有数据将被 <strong>永久删除。</strong>{" "}
+              确定要继续吗？此操作不可撤销。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="mt-4">

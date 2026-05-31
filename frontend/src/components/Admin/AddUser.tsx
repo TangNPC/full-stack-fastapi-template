@@ -159,9 +159,16 @@ const AddUser = () => {
                 name="email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>邮箱 <span className="text-destructive">*</span></FormLabel>
+                    <FormLabel>
+                      邮箱 <span className="text-destructive">*</span>
+                    </FormLabel>
                     <FormControl>
-                      <Input placeholder="邮箱" type="email" {...field} required />
+                      <Input
+                        placeholder="邮箱"
+                        type="email"
+                        {...field}
+                        required
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

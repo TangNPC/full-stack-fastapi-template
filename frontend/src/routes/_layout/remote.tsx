@@ -299,7 +299,7 @@ function ExecutionResultCell({ execution }: { execution: ClientExecution }) {
       <span
         className={cn(
           "size-2 shrink-0 rounded-full",
-          isSuccess ? "bg-emerald-500" : "bg-destructive",
+          isSuccess ? "bg-primary" : "bg-destructive",
         )}
       />
       <span className="shrink-0 text-muted-foreground">
@@ -407,16 +407,16 @@ function ScreenshotPreviewDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="fixed! inset-2! top-2! left-2! right-2! bottom-2! flex! h-auto! w-auto! max-h-none! max-w-none! translate-x-0! translate-y-0! items-center! justify-center! overflow-hidden border bg-background/98 p-0 shadow-2xl sm:inset-4! sm:top-4! sm:left-4! sm:right-4! sm:bottom-4!"
+        className="fixed! inset-2! top-2! left-2! right-2! bottom-2! flex! h-auto! w-auto! max-h-none! max-w-none! translate-x-0! translate-y-0! items-center! justify-center! overflow-hidden border bg-background p-0 sm:inset-4! sm:top-4! sm:left-4! sm:right-4! sm:bottom-4!"
       >
         {isLoading ? (
-          <div className="flex h-full w-full items-center justify-center bg-muted/20 text-sm text-muted-foreground">
+          <div className="flex h-full w-full items-center justify-center bg-muted text-sm text-muted-foreground">
             <Loader2 className="mr-2 size-4 animate-spin" />
             正在请求终端截图...
           </div>
         ) : imageSrc ? (
           <div className="flex h-full w-full flex-col overflow-hidden rounded-lg">
-            <div className="flex items-center justify-between border-b bg-background/90 px-4 py-2 text-sm">
+            <div className="flex items-center justify-between border-b bg-background px-4 py-2 text-sm">
               <div className="min-w-0">
                 <div className="truncate font-medium">
                   {terminalName || "远程终端截图"}
@@ -470,7 +470,7 @@ function ScreenshotPreviewDialog({
             </div>
             <div
               className={cn(
-                "relative flex-1 overflow-hidden bg-muted/20",
+                "relative flex-1 overflow-hidden bg-muted",
                 viewerScale > 1
                   ? isDragging
                     ? "cursor-grabbing"
@@ -501,7 +501,7 @@ function ScreenshotPreviewDialog({
             </div>
           </div>
         ) : (
-          <div className="flex h-full w-full items-center justify-center bg-muted/20 text-sm text-muted-foreground">
+          <div className="flex h-full w-full items-center justify-center bg-muted text-sm text-muted-foreground">
             暂无截图可显示
           </div>
         )}
@@ -510,13 +510,9 @@ function ScreenshotPreviewDialog({
   )
 }
 
-const stickyActionCellClass =
-  "sticky right-0 z-10 bg-background shadow-[-12px_0_12px_-12px_rgba(0,0,0,0.18)]"
+const stickyActionCellClass = "sticky right-0 z-10 bg-background"
 
-const stickyActionHeadClass = cn(
-  stickyActionCellClass,
-  "z-20 bg-muted/95 backdrop-blur supports-[backdrop-filter]:bg-muted/80",
-)
+const stickyActionHeadClass = cn(stickyActionCellClass, "z-20 bg-muted")
 
 export const Route = createFileRoute("/_layout/remote")({
   component: Remote,
@@ -634,8 +630,8 @@ function TokenDialog({
 
         <div className="space-y-4">
           {newToken && (
-            <div className="rounded-md border border-green-200 bg-green-50 p-3 dark:border-green-800 dark:bg-green-950">
-              <p className="text-sm font-medium text-green-800 dark:text-green-200">
+            <div className="rounded-md border bg-muted p-3">
+              <p className="text-sm font-medium">
                 新令牌已生成，请立即复制保存
               </p>
               <code className="mt-1 block break-all text-sm select-all">
@@ -734,7 +730,7 @@ function TokenDialog({
                         title={token.is_active ? "停用" : "启用"}
                       >
                         {token.is_active ? (
-                          <ToggleRight className="size-4 text-green-500" />
+                          <ToggleRight className="size-4 text-primary" />
                         ) : (
                           <ToggleLeft className="size-4 text-muted-foreground" />
                         )}
@@ -748,7 +744,7 @@ function TokenDialog({
                           onClick={() => unbindMutation.mutate(token.id)}
                           title="解绑机器"
                         >
-                          <Unlink className="size-3.5 text-orange-500" />
+                          <Unlink className="size-3.5" />
                         </Button>
                       )}
 
@@ -759,7 +755,7 @@ function TokenDialog({
                         onClick={() => handleCopy(token.token || "", token.id)}
                       >
                         {copiedId === token.id ? (
-                          <Check className="size-3.5 text-green-500" />
+                          <Check className="size-3.5 text-primary" />
                         ) : (
                           <Copy className="size-3.5" />
                         )}
@@ -1830,8 +1826,8 @@ function Remote() {
                           terminal.engineStatus?.status === "running" ||
                             (terminal.lastLogTime &&
                               Date.now() / 1000 - terminal.lastLogTime < 10)
-                            ? "bg-orange-500"
-                            : "bg-green-500",
+                            ? "bg-muted-foreground"
+                            : "bg-primary",
                         )}
                       />
                       <Monitor className="size-4 shrink-0" />
@@ -2011,37 +2007,28 @@ function Remote() {
                 }
                 const terminalName =
                   terminal.clientName || terminal.hostname || clientId
+                const openPreview = () => {
+                  setScreenshotTerminalId(clientId)
+                  setScreenshotTerminalName(terminalName)
+                  setScreenshotRequestId(null)
+                  setScreenshotImageSrc(preview.imageSrc)
+                  setScreenshotCapturedAt(preview.capturedAt)
+                  setScreenshotLoading(preview.loading)
+                }
 
                 return (
                   <div
                     key={clientId}
-                    className="overflow-hidden rounded-2xl border bg-card shadow-sm"
+                    className="relative overflow-hidden rounded-lg border bg-card"
                   >
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      className="group block w-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    <button
+                      type="button"
+                      className="group block w-full cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                       onClick={() => {
-                        setScreenshotTerminalId(clientId)
-                        setScreenshotTerminalName(terminalName)
-                        setScreenshotRequestId(null)
-                        setScreenshotImageSrc(preview.imageSrc)
-                        setScreenshotCapturedAt(preview.capturedAt)
-                        setScreenshotLoading(preview.loading)
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.target !== event.currentTarget) return
-                        if (event.key !== "Enter" && event.key !== " ") return
-                        event.preventDefault()
-                        setScreenshotTerminalId(clientId)
-                        setScreenshotTerminalName(terminalName)
-                        setScreenshotRequestId(null)
-                        setScreenshotImageSrc(preview.imageSrc)
-                        setScreenshotCapturedAt(preview.capturedAt)
-                        setScreenshotLoading(preview.loading)
+                        openPreview()
                       }}
                     >
-                      <div className="relative aspect-video overflow-hidden bg-muted/20">
+                      <div className="relative aspect-video overflow-hidden bg-muted">
                         {preview.loading ? (
                           <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
                             <Loader2 className="mr-2 size-4 animate-spin" />
@@ -2058,42 +2045,36 @@ function Remote() {
                             {preview.error || "暂未获取到截图"}
                           </div>
                         )}
-
-                        <div className="pointer-events-none absolute top-2 left-2 max-w-[calc(100%-4.5rem)] rounded-md border border-white/10 bg-black/18 px-2.5 py-1.5 text-left text-white shadow-sm backdrop-blur-sm">
-                          <div className="min-w-0">
-                            <div className="truncate text-[13px] font-medium leading-none">
-                              {terminalName}
-                            </div>
-                            <div className="mt-1 truncate text-[10px] leading-none text-white/72">
-                              {clientId}
-                            </div>
-                          </div>
+                      </div>
+                      <div className="space-y-1 border-t p-3 text-left">
+                        <div className="truncate text-sm font-medium">
+                          {terminalName}
                         </div>
-
-                        <div className="absolute top-2 right-2">
-                          <Button
-                            variant="secondary"
-                            size="icon"
-                            className="size-7 border border-white/10 bg-black/18 text-white shadow-sm backdrop-blur-sm hover:bg-black/28"
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              handleRequestScreenshot(terminal, {
-                                silent: true,
-                                profile: "preview",
-                              })
-                            }}
-                          >
-                            <RefreshCw className="size-3" />
-                          </Button>
-                        </div>
-
-                        <div className="pointer-events-none absolute bottom-2 left-2 rounded-md border border-white/10 bg-black/16 px-2.5 py-1 text-left text-[10px] leading-none text-white/88 shadow-sm backdrop-blur-sm">
-                          {preview.capturedAt
-                            ? `更新 ${new Date(preview.capturedAt).toLocaleTimeString("zh-CN", { hour12: false })}`
-                            : "点击查看"}
+                        <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                          <span className="truncate font-mono">{clientId}</span>
+                          <span className="shrink-0">
+                            {preview.capturedAt
+                              ? `更新 ${new Date(preview.capturedAt).toLocaleTimeString("zh-CN", { hour12: false })}`
+                              : "点击查看"}
+                          </span>
                         </div>
                       </div>
-                    </div>
+                    </button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="icon"
+                      className="absolute top-2 right-2 z-10 size-7"
+                      onClick={() => {
+                        handleRequestScreenshot(terminal, {
+                          silent: true,
+                          profile: "preview",
+                        })
+                      }}
+                      title="刷新截图"
+                    >
+                      <RefreshCw className="size-3" />
+                    </Button>
                   </div>
                 )
               })}

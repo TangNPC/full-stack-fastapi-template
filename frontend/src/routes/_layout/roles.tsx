@@ -174,6 +174,7 @@ function RoleForm({
                 const allChecked = group.children.every((k) => permissions[k])
                 const someChecked = group.children.some((k) => permissions[k])
                 const collapsed = collapsedGroups.has(group.key)
+                const groupInputId = `permission-group-${group.key}`
                 return (
                   <div key={group.key}>
                     <div className="flex items-center gap-1">
@@ -198,8 +199,9 @@ function RoleForm({
                           }`}
                         />
                       </button>
-                      <label className="flex items-center gap-2 text-sm font-medium cursor-pointer flex-1">
+                      <div className="flex flex-1 items-center gap-2">
                         <Checkbox
+                          id={groupInputId}
                           checked={
                             allChecked
                               ? true
@@ -218,30 +220,44 @@ function RoleForm({
                             })
                           }}
                         />
-                        {group.label}
-                        {someChecked && !allChecked && (
-                          <span className="text-xs text-muted-foreground font-normal">
-                            (部分选中)
-                          </span>
-                        )}
-                      </label>
+                        <Label
+                          htmlFor={groupInputId}
+                          className="flex flex-1 cursor-pointer items-center gap-2 text-sm font-medium"
+                        >
+                          {group.label}
+                          {someChecked && !allChecked && (
+                            <span className="text-xs font-normal text-muted-foreground">
+                              (部分选中)
+                            </span>
+                          )}
+                        </Label>
+                      </div>
                     </div>
                     {!collapsed && (
                       <div className="ml-10 mt-1 space-y-1">
-                        {group.children.map((key) => (
-                          <label
-                            key={key}
-                            className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer"
-                          >
-                            <Checkbox
-                              checked={permissions[key] || false}
-                              onCheckedChange={(v) =>
-                                setPermissions((p) => ({ ...p, [key]: !!v }))
-                              }
-                            />
-                            {FEATURE_LABELS[key] || key}
-                          </label>
-                        ))}
+                        {group.children.map((key) => {
+                          const permissionInputId = `permission-${key}`
+                          return (
+                            <div key={key} className="flex items-center gap-2">
+                              <Checkbox
+                                id={permissionInputId}
+                                checked={permissions[key] || false}
+                                onCheckedChange={(v) =>
+                                  setPermissions((p) => ({
+                                    ...p,
+                                    [key]: !!v,
+                                  }))
+                                }
+                              />
+                              <Label
+                                htmlFor={permissionInputId}
+                                className="cursor-pointer text-sm text-muted-foreground"
+                              >
+                                {FEATURE_LABELS[key] || key}
+                              </Label>
+                            </div>
+                          )
+                        })}
                       </div>
                     )}
                   </div>

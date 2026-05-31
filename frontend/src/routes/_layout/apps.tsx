@@ -561,7 +561,7 @@ function Apps() {
                 </TableCell>
                 <TableCell>
                   {app.version_status === "p" ? (
-                    <Badge variant="default" className="bg-green-500 text-xs">
+                    <Badge variant="default" className="text-xs">
                       发布
                     </Badge>
                   ) : (
@@ -744,9 +744,10 @@ function Apps() {
               <Label>选择目标用户</Label>
               <div className="border rounded-md max-h-48 overflow-y-auto">
                 {ydAccounts.map((yd) => (
-                  <div
+                  <button
+                    type="button"
                     key={yd.id}
-                    className={`px-4 py-2.5 cursor-pointer hover:bg-muted flex items-center justify-between border-b last:border-b-0 ${
+                    className={`flex w-full cursor-pointer items-center justify-between border-b px-4 py-2.5 text-left last:border-b-0 hover:bg-muted ${
                       targetYdAccount === yd.id ? "bg-primary/5" : ""
                     }`}
                     onClick={() => setTargetYdAccount(yd.id)}
@@ -760,7 +761,7 @@ function Apps() {
                     {targetYdAccount === yd.id && (
                       <div className="w-4 h-4 rounded-full bg-primary" />
                     )}
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
@@ -808,9 +809,10 @@ function Apps() {
                 {ydAccounts
                   .filter((yd) => yd.id !== selectedYdAccount?.id)
                   .map((yd) => (
-                    <div
+                    <button
+                      type="button"
                       key={yd.id}
-                      className={`px-4 py-2.5 cursor-pointer hover:bg-muted flex items-center justify-between border-b last:border-b-0 ${
+                      className={`flex w-full cursor-pointer items-center justify-between border-b px-4 py-2.5 text-left last:border-b-0 hover:bg-muted ${
                         batchMigrateTarget === yd.id ? "bg-primary/5" : ""
                       }`}
                       onClick={() => setBatchMigrateTarget(yd.id)}
@@ -824,7 +826,7 @@ function Apps() {
                       {batchMigrateTarget === yd.id && (
                         <div className="w-4 h-4 rounded-full bg-primary" />
                       )}
-                    </div>
+                    </button>
                   ))}
               </div>
             </div>
@@ -873,8 +875,9 @@ function Apps() {
                 className="hidden"
                 onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
               />
-              <div
-                className="border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:bg-muted/50 transition-colors"
+              <button
+                type="button"
+                className="flex w-full cursor-pointer flex-col items-center rounded-lg border border-dashed p-8 text-center transition-colors hover:bg-muted"
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Package className="h-10 w-10 mx-auto text-muted-foreground mb-2" />
@@ -882,7 +885,7 @@ function Apps() {
                 <p className="text-xs text-muted-foreground">
                   支持 .bot 或 .zip 格式的应用包
                 </p>
-              </div>
+              </button>
               {uploadFile && (
                 <p className="text-xs text-muted-foreground text-center">
                   已选择: {uploadFile.name}
@@ -893,9 +896,10 @@ function Apps() {
               <Label>目标用户</Label>
               <div className="border rounded-md max-h-48 overflow-y-auto">
                 {ydAccounts.map((yd) => (
-                  <div
+                  <button
+                    type="button"
                     key={yd.id}
-                    className={`px-4 py-2.5 cursor-pointer hover:bg-muted flex items-center justify-between border-b last:border-b-0 ${
+                    className={`flex w-full cursor-pointer items-center justify-between border-b px-4 py-2.5 text-left last:border-b-0 hover:bg-muted ${
                       uploadTargetAccount === yd.id ? "bg-primary/5" : ""
                     }`}
                     onClick={() => setUploadTargetAccount(yd.id)}
@@ -909,7 +913,7 @@ function Apps() {
                     {uploadTargetAccount === yd.id && (
                       <div className="w-4 h-4 rounded-full bg-primary" />
                     )}
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
@@ -957,7 +961,7 @@ function Apps() {
           >
             <div className="grid gap-2">
               <Label>导入用户</Label>
-              <div className="text-sm text-muted-foreground px-3 py-2 border rounded-md bg-muted/30">
+              <div className="rounded-md border bg-background px-3 py-2 text-sm text-muted-foreground">
                 {selectedYdAccount?.name} ({selectedYdAccount?.username})
               </div>
             </div>

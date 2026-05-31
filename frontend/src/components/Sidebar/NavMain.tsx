@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react"
 import { Link as RouterLink, useRouterState } from "@tanstack/react-router"
 import { ChevronRight, type LucideIcon } from "lucide-react"
+import { useEffect, useState } from "react"
 
 import {
   Collapsible,

@@ -1,12 +1,11 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
+import type { ColumnDef } from "@tanstack/react-table"
 import { Suspense } from "react"
-
-import { LoginRecordsService, type LoginRecordPublic } from "@/client"
+import { type LoginRecordPublic, LoginRecordsService } from "@/client"
 import { DataTable } from "@/components/Common/DataTable"
 import { Badge } from "@/components/ui/badge"
 import { requirePermission } from "@/lib/route-permissions"
-import type { ColumnDef } from "@tanstack/react-table"
 
 function getLoginRecordsQueryOptions() {
   return {
@@ -29,7 +28,9 @@ const columns: ColumnDef<LoginRecordPublic>[] = [
   {
     accessorKey: "id",
     header: "记录ID",
-    cell: ({ row }) => <span className="font-mono text-xs">{row.original.id}</span>,
+    cell: ({ row }) => (
+      <span className="font-mono text-xs">{row.original.id}</span>
+    ),
   },
   {
     accessorKey: "username",

@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import {
   ChevronDown,
@@ -9,6 +8,7 @@ import {
   Terminal,
   X,
 } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import {
   Dialog,
   DialogContent,
@@ -29,7 +29,9 @@ type LogLevelFilter = "all" | "debug" | "info" | "warn" | "error"
 
 export function getLogLevel(log: string): Exclude<LogLevelFilter, "all"> {
   const normalized = log.toLowerCase()
-  const explicitLevel = normalized.match(/\[(debug|info|warn|warning|error|result)\]/)
+  const explicitLevel = normalized.match(
+    /\[(debug|info|warn|warning|error|result)\]/,
+  )
   if (explicitLevel) {
     const level = explicitLevel[1]
     if (level === "warning") return "warn"
@@ -60,20 +62,20 @@ function renderLogLine(log: string) {
   const level = getLogLevel(log)
   const prefixClassName =
     level === "error"
-      ? "text-red-300"
+      ? "text-destructive"
       : level === "warn"
-        ? "text-amber-300"
+        ? "text-foreground"
         : level === "debug"
-          ? "text-sky-300"
-          : "text-cyan-400"
+          ? "text-muted-foreground"
+          : "text-muted-foreground"
   const bodyClassName =
     level === "error"
-      ? "text-red-200"
+      ? "text-destructive"
       : level === "warn"
-        ? "text-amber-100"
+        ? "text-foreground"
         : level === "debug"
-          ? "text-sky-100"
-          : "text-green-400"
+          ? "text-muted-foreground"
+          : "text-foreground"
   const match = log.match(/^(\[[^\]]+\])(.*)$/)
   if (match) {
     return (
@@ -147,6 +149,7 @@ export function ExecutionLogDialog({
   const autoLoadAfterLockRef = useRef(false)
   const nearTopRef = useRef(false)
   const nearBottomRef = useRef(false)
+  const logCount = logs.length
   const filteredLogs = showLevelFilter
     ? logs
         .map((log, index) => ({ log, index, level: getLogLevel(log) }))
@@ -201,12 +204,13 @@ export function ExecutionLogDialog({
   }, [open])
 
   useEffect(() => {
+    if (logCount === 0) return
     const el = containerRef.current
     if (!el || !stickyRef.current) return
     requestAnimationFrame(() => {
       el.scrollTop = el.scrollHeight
     })
-  }, [logs])
+  }, [logCount])
 
   useEffect(() => {
     if (!isLoadingMoreBefore) {
@@ -227,7 +231,9 @@ export function ExecutionLogDialog({
 
   useEffect(() => {
     if (!open || highlightedIndex == null) return
-    const lineIndex = filteredLogs.findIndex((entry) => entry.index === highlightedIndex)
+    const lineIndex = filteredLogs.findIndex(
+      (entry) => entry.index === highlightedIndex,
+    )
     if (lineIndex === -1) return
     const element = lineRefs.current[lineIndex]
     if (!element) return
@@ -263,11 +269,16 @@ export function ExecutionLogDialog({
             </div>
             <div className="flex shrink-0 items-center gap-1">
               <button
+                type="button"
                 onClick={() => setIsFullscreen((f) => !f)}
                 className="rounded p-1 opacity-70 transition-all hover:bg-accent hover:opacity-100"
                 title={isFullscreen ? "退出全屏" : "全屏"}
               >
-                {isFullscreen ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
+                {isFullscreen ? (
+                  <Minimize className="size-4" />
+                ) : (
+                  <Maximize className="size-4" />
+                )}
               </button>
               <DialogPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4">
                 <X />
@@ -281,9 +292,14 @@ export function ExecutionLogDialog({
           {showLevelFilter && (
             <Select
               value={levelFilter}
-              onValueChange={(value) => onLevelFilterChange?.(value as LogLevelFilter)}
+              onValueChange={(value) =>
+                onLevelFilterChange?.(value as LogLevelFilter)
+              }
             >
-              <SelectTrigger className="h-8 w-full text-xs sm:w-32 sm:shrink-0" size="sm">
+              <SelectTrigger
+                className="h-8 w-full text-xs sm:w-32 sm:shrink-0"
+                size="sm"
+              >
                 <SelectValue placeholder="筛选等级" />
               </SelectTrigger>
               <SelectContent>
@@ -345,7 +361,8 @@ export function ExecutionLogDialog({
           onScroll={(e) => {
             const el = e.currentTarget
             const nearTop = el.scrollTop < 40
-            const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+            const nearBottom =
+              el.scrollHeight - el.scrollTop - el.clientHeight < 40
             stickyRef.current = nearBottom
 
             if (!nearTop) {
@@ -365,34 +382,34 @@ export function ExecutionLogDialog({
           }}
           className={
             isFullscreen
-              ? "flex-1 overflow-y-auto bg-black/90 rounded-none p-4 font-mono text-xs text-green-400 min-h-0 transition-[border-radius,padding] duration-300 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-track]:bg-transparent"
-              : "flex-1 overflow-y-auto bg-black/90 rounded-md p-4 font-mono text-xs text-green-400 min-h-0 transition-[border-radius,padding] duration-300 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-track]:bg-transparent"
+              ? "flex-1 overflow-y-auto rounded-none bg-muted p-4 font-mono text-xs text-foreground min-h-0 transition-[border-radius,padding] duration-300 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-track]:bg-transparent"
+              : "flex-1 overflow-y-auto rounded-md border bg-muted p-4 font-mono text-xs text-foreground min-h-0 transition-[border-radius,padding] duration-300 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-track]:bg-transparent"
           }
         >
           {filteredLogs.length === 0 && !isLoading ? (
             <div className="text-muted-foreground text-center py-8">
-              {logs.length === 0 ? "暂无日志，等待任务输出..." : "当前等级筛选下暂无日志"}
+              {logs.length === 0
+                ? "暂无日志，等待任务输出..."
+                : "当前等级筛选下暂无日志"}
             </div>
           ) : (
-            <>
-              {filteredLogs.map(({ log, index }, i) => {
-                return (
-                  <div
-                    key={`${index}-${log}`}
-                    ref={(element) => {
-                      lineRefs.current[i] = element
-                    }}
-                    className={`leading-relaxed whitespace-pre-wrap break-all rounded-sm px-1 ${
-                      highlightedIndex === index
-                        ? "bg-amber-300/20 ring-1 ring-amber-300/50"
-                        : ""
-                    }`}
-                  >
-                    {renderLogLine(log)}
-                  </div>
-                )
-              })}
-            </>
+            filteredLogs.map(({ log, index }, i) => {
+              return (
+                <div
+                  key={`${index}-${log}`}
+                  ref={(element) => {
+                    lineRefs.current[i] = element
+                  }}
+                  className={`leading-relaxed whitespace-pre-wrap break-all rounded-sm px-1 ${
+                    highlightedIndex === index
+                      ? "bg-background ring-1 ring-border"
+                      : ""
+                  }`}
+                >
+                  {renderLogLine(log)}
+                </div>
+              )
+            })
           )}
         </div>
       </DialogContent>

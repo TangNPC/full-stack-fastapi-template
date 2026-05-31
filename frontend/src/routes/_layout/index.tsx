@@ -9,13 +9,7 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react"
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  XAxis,
-  YAxis,
-} from "recharts"
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 
 import { DashboardService } from "@/client"
 import { Button } from "@/components/ui/button"
@@ -27,12 +21,12 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import {
+  type ChartConfig,
   ChartContainer,
   ChartLegend,
   ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
-  type ChartConfig,
 } from "@/components/ui/chart"
 import { Skeleton } from "@/components/ui/skeleton"
 import useAuth from "@/hooks/useAuth"
@@ -71,7 +65,9 @@ function Dashboard() {
   const dailyStats = data?.daily_stats ?? []
   const boundTokenRate =
     (data?.active_tokens ?? 0) > 0
-      ? Math.round(((data?.bound_tokens ?? 0) / (data?.active_tokens ?? 0)) * 100)
+      ? Math.round(
+          ((data?.bound_tokens ?? 0) / (data?.active_tokens ?? 0)) * 100,
+        )
       : 0
   const trendData = dailyStats.map((item) => ({
     date: formatShortDate(item.date),
@@ -118,13 +114,14 @@ function Dashboard() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">首页概览</h1>
         <p className="text-muted-foreground">
-          你好，{currentUser?.username || currentUser?.email}。这里汇总今日执行、终端接入和常用入口。
+          你好，{currentUser?.username || currentUser?.email}
+          。这里汇总今日执行、终端接入和常用入口。
         </p>
       </div>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {stats.map((item) => (
-          <Card key={item.title} className="gap-4 rounded-2xl">
+          <Card key={item.title} className="gap-4">
             <CardHeader className="flex flex-row items-start justify-between space-y-0">
               <div className="space-y-1">
                 <CardDescription>{item.title}</CardDescription>
@@ -134,7 +131,7 @@ function Dashboard() {
                   <CardTitle className="text-3xl">{item.value}</CardTitle>
                 )}
               </div>
-              <div className="rounded-full border bg-muted/50 p-2 text-muted-foreground">
+              <div className="rounded-md border bg-muted p-2 text-muted-foreground">
                 <item.icon className="size-4" />
               </div>
             </CardHeader>
@@ -148,7 +145,7 @@ function Dashboard() {
       </section>
 
       <section className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
-        <Card className="gap-4 rounded-2xl">
+        <Card className="gap-4">
           <CardHeader>
             <CardTitle>运行态势</CardTitle>
             <CardDescription>
@@ -178,19 +175,19 @@ function Dashboard() {
                       label: "启用",
                       value: data?.active_tokens ?? 0,
                       total: tokenTotal,
-                      color: "bg-sky-500",
+                      color: "bg-primary",
                     },
                     {
                       label: "停用",
                       value: data?.inactive_tokens ?? 0,
                       total: tokenTotal,
-                      color: "bg-slate-400",
+                      color: "bg-muted-foreground",
                     },
                   ]}
                 />
               </div>
 
-              <div className="rounded-xl border bg-muted/20 p-4">
+              <div className="rounded-lg border bg-muted p-4">
                 <div className="mb-2 flex items-center justify-between">
                   <div className="text-sm font-medium">活跃 token 绑定率</div>
                   <div className="text-sm text-muted-foreground">
@@ -204,14 +201,15 @@ function Dashboard() {
                   />
                 </div>
                 <p className="mt-3 text-sm text-muted-foreground">
-                  已绑定 {data?.bound_tokens ?? 0} 个，在线终端 {data?.online_terminals ?? 0} 台。
+                  已绑定 {data?.bound_tokens ?? 0} 个，在线终端{" "}
+                  {data?.online_terminals ?? 0} 台。
                 </p>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="gap-4 rounded-2xl">
+        <Card className="gap-4">
           <CardHeader>
             <CardTitle>终端与入口</CardTitle>
             <CardDescription>
@@ -242,7 +240,7 @@ function Dashboard() {
               />
             </div>
 
-            <div className="rounded-xl border bg-muted/20 p-4">
+            <div className="rounded-lg border bg-muted p-4">
               <div className="mb-2 flex items-center justify-between text-sm">
                 <span className="font-medium">活跃 token 绑定率</span>
                 <span className="text-muted-foreground">{boundTokenRate}%</span>
@@ -258,7 +256,12 @@ function Dashboard() {
             {quickLinks.length > 0 && (
               <div className="grid gap-3 sm:grid-cols-2">
                 {quickLinks.map((item) => (
-                  <Button key={item.to} asChild variant="outline" className="justify-start">
+                  <Button
+                    key={item.to}
+                    asChild
+                    variant="outline"
+                    className="justify-start"
+                  >
                     <Link to={item.to}>{item.title}</Link>
                   </Button>
                 ))}
@@ -266,7 +269,7 @@ function Dashboard() {
             )}
 
             {(data?.apps_count ?? 0) === 0 && (
-              <div className="rounded-xl border border-dashed bg-muted/20 p-4">
+              <div className="rounded-lg border border-dashed bg-muted p-4">
                 <div className="mb-2 flex items-center gap-2 font-medium">
                   <ShieldCheck className="size-4 text-primary" />
                   系统还是空白状态
@@ -317,8 +320,8 @@ function CompactStat({
   value: string | number
 }) {
   return (
-    <div className="rounded-xl border bg-muted/15 p-3">
-      <div className="mb-3 inline-flex rounded-lg border bg-background p-2 text-muted-foreground">
+    <div className="rounded-lg border bg-card p-3">
+      <div className="mb-3 inline-flex rounded-md border bg-muted p-2 text-muted-foreground">
         <Icon className="size-4" />
       </div>
       <div className="text-2xl font-semibold tracking-tight">{value}</div>
@@ -338,7 +341,7 @@ function ExecutionTrendChart({
   }>
 }) {
   return (
-    <div className="min-w-0 rounded-xl border bg-muted/15 p-4">
+    <div className="min-w-0 rounded-lg border bg-card p-4">
       <ChartContainer
         config={executionTrendConfig}
         className="aspect-auto h-72 min-h-72 w-full min-w-0"
@@ -452,7 +455,8 @@ function ProgressStrip({
     <div className="space-y-4">
       <div className="flex h-3 overflow-hidden rounded-full bg-muted">
         {segments.map((segment) => {
-          const width = segment.total > 0 ? (segment.value / segment.total) * 100 : 0
+          const width =
+            segment.total > 0 ? (segment.value / segment.total) * 100 : 0
           return (
             <div
               key={segment.label}
@@ -466,7 +470,7 @@ function ProgressStrip({
         {segments.map((segment) => (
           <div
             key={segment.label}
-            className="flex items-center justify-between rounded-xl border bg-muted/20 px-4 py-3"
+            className="flex items-center justify-between rounded-lg border bg-card px-4 py-3"
           >
             <div className="flex items-center gap-3">
               <span className={cn("size-2.5 rounded-full", segment.color)} />

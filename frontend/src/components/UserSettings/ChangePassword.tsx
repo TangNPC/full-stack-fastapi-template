@@ -27,9 +27,7 @@ const formSchema = z
       .string()
       .min(1, { message: "请输入新密码" })
       .min(8, { message: "密码至少需要 8 位" }),
-    new_password2: z
-      .string()
-      .min(1, { message: "请再次输入新密码" }),
+    new_password2: z.string().min(1, { message: "请再次输入新密码" }),
   })
   .refine((data) => data.new_password === data.new_password2, {
     message: "两次输入的新密码不一致",
@@ -74,7 +72,10 @@ const ChangePassword = () => {
         </p>
       </div>
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+        <form
+          onSubmit={form.handleSubmit(onSubmit)}
+          className="flex flex-col gap-4"
+        >
           <FormField
             control={form.control}
             name="old_password"

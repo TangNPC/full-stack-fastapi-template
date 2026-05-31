@@ -2,7 +2,7 @@ import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { Suspense } from "react"
 
-import { type UserWithRoleOut, UsersService } from "@/client"
+import { UsersService, type UserWithRoleOut } from "@/client"
 import AddUser from "@/components/Admin/AddUser"
 import { columns, type UserTableData } from "@/components/Admin/columns"
 import { DataTable } from "@/components/Common/DataTable"
@@ -53,9 +53,7 @@ function Admin() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">用户管理</h1>
-          <p className="text-muted-foreground">
-            管理用户账号与权限
-          </p>
+          <p className="text-muted-foreground">管理用户账号与权限</p>
         </div>
         <AddUser />
       </div>

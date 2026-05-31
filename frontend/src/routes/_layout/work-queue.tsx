@@ -681,7 +681,7 @@ function WorkQueue() {
         </p>
       </div>
 
-      <div className="flex flex-col gap-2 rounded-2xl border bg-muted/20 p-4 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-2 rounded-lg border bg-card p-4 md:flex-row md:items-center md:justify-between">
         <div>
           <div className="font-medium">手动操作 Worker 标识</div>
           <p className="text-sm text-muted-foreground">
@@ -966,15 +966,17 @@ function WorkQueue() {
                       {q.pending_items || 0}
                     </span>
                     {" / "}
-                    <span className="text-blue-600">
+                    <span className="text-foreground">
                       {q.processing_items || 0}
                     </span>
                     {" / "}
-                    <span className="text-green-600">
+                    <span className="text-foreground">
                       {q.completed_items || 0}
                     </span>
                     {" / "}
-                    <span className="text-red-600">{q.failed_items || 0}</span>
+                    <span className="text-foreground">
+                      {q.failed_items || 0}
+                    </span>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
                     重试:{q.max_retry_times} 超时:{q.timeout_seconds}s 并发:
@@ -1172,7 +1174,7 @@ function WorkQueue() {
                 </Card>
               </div>
 
-              <div className="grid gap-3 rounded-2xl border p-4 text-sm">
+              <div className="grid gap-3 rounded-lg border p-4 text-sm">
                 <div className="grid grid-cols-[96px_1fr] gap-2">
                   <span className="text-muted-foreground">队列</span>
                   <span>
@@ -1208,28 +1210,28 @@ function WorkQueue() {
 
               <div className="space-y-2">
                 <div className="text-sm font-medium">业务数据</div>
-                <pre className="overflow-x-auto rounded-2xl border bg-muted/30 p-4 text-xs leading-6">
+                <pre className="overflow-x-auto rounded-lg border bg-muted p-4 text-xs leading-6">
                   {formatJson(selectedItem.business_data)}
                 </pre>
               </div>
 
               <div className="space-y-2">
                 <div className="text-sm font-medium">结果信息</div>
-                <div className="rounded-2xl border bg-muted/20 p-4 text-sm">
+                <div className="rounded-lg border bg-muted p-4 text-sm">
                   {selectedItem.result_message || "-"}
                 </div>
               </div>
 
               <div className="space-y-2">
                 <div className="text-sm font-medium">错误信息</div>
-                <div className="rounded-2xl border bg-muted/20 p-4 text-sm">
+                <div className="rounded-lg border bg-muted p-4 text-sm">
                   {selectedItem.error_message || "-"}
                 </div>
               </div>
 
               <div className="space-y-2">
                 <div className="text-sm font-medium">错误堆栈</div>
-                <pre className="overflow-x-auto rounded-2xl border bg-muted/30 p-4 text-xs leading-6">
+                <pre className="overflow-x-auto rounded-lg border bg-muted p-4 text-xs leading-6">
                   {selectedItem.error_traceback || "-"}
                 </pre>
               </div>

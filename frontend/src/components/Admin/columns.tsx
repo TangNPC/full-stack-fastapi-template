@@ -17,7 +17,9 @@ export const columns: ColumnDef<UserTableData>[] = [
       <div className="flex items-center gap-2">
         <span className="font-medium">{row.original.username}</span>
         {row.original.isCurrentUser && (
-          <Badge variant="outline" className="text-xs">自己</Badge>
+          <Badge variant="outline" className="text-xs">
+            自己
+          </Badge>
         )}
       </div>
     ),
@@ -46,7 +48,7 @@ export const columns: ColumnDef<UserTableData>[] = [
         <span
           className={cn(
             "size-2 rounded-full",
-            row.original.is_active ? "bg-green-500" : "bg-gray-400",
+            row.original.is_active ? "bg-primary" : "bg-muted-foreground",
           )}
         />
         <span className={row.original.is_active ? "" : "text-muted-foreground"}>
