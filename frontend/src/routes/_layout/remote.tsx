@@ -18,7 +18,14 @@ import {
   Trash2,
   Unlink,
 } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import {
   type ClientExecutionLogPublic,
@@ -83,7 +90,6 @@ import { useAdminWebSocket } from "@/hooks/useAdminWebSocket"
 import useCustomToast from "@/hooks/useCustomToast"
 import { requirePermission } from "@/lib/route-permissions"
 import { cn } from "@/lib/utils"
-import { startTransition } from "react"
 
 const POLL_INTERVAL = 5000
 const HISTORY_LOG_PAGE_SIZE = 500
@@ -199,10 +205,7 @@ async function fetchExecutionLogWindow(
 ): Promise<ClientExecutionLogWindow> {
   const token = localStorage.getItem("access_token") || ""
   const apiBase = import.meta.env.VITE_API_URL || window.location.origin
-  const url = new URL(
-    `/api/v1/remote/executions/${executionId}/logs`,
-    apiBase,
-  )
+  const url = new URL(`/api/v1/remote/executions/${executionId}/logs`, apiBase)
   url.searchParams.set("limit", String(limit))
   if (typeof skip === "number") {
     url.searchParams.set("skip", String(skip))
@@ -239,11 +242,7 @@ async function searchExecutionLogs(
   return (await response.json()) as ClientExecutionLogSearchResponse
 }
 
-function ExecutionResultCell({
-  execution,
-}: {
-  execution: ClientExecution
-}) {
+function ExecutionResultCell({ execution }: { execution: ClientExecution }) {
   const rawResult = execution.result_message || execution.extra_info || ""
   const parsed = parseShadowBotResult(rawResult)
 
@@ -271,7 +270,9 @@ function ExecutionResultCell({
   ]
     .filter(Boolean)
     .join(" · ")
-  const title = [summary, meta, parsed.lastLog, rawResult].filter(Boolean).join("\n")
+  const title = [summary, meta, parsed.lastLog, rawResult]
+    .filter(Boolean)
+    .join("\n")
 
   return (
     <div
@@ -755,10 +756,11 @@ function DispatchDialog({
                       </div>
                     ) : (
                       appOptions.map((option) => (
-                        <div
+                        <button
                           key={option.value}
+                          type="button"
                           className={cn(
-                            "flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-accent",
+                            "flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent",
                             appId === option.value && "bg-accent",
                           )}
                           onClick={() => {
@@ -779,7 +781,7 @@ function DispatchDialog({
                           <span className="ml-auto shrink-0 font-mono text-xs text-muted-foreground">
                             {option.value.slice(0, 8)}
                           </span>
-                        </div>
+                        </button>
                       ))
                     )}
                   </div>
@@ -884,7 +886,8 @@ function Remote() {
 
   const { data: appTimezone } = useQuery<string>({
     queryKey: ["app-timezone"],
-    queryFn: async () => (await UtilsService.getAppTimezone()).timezone || "UTC",
+    queryFn: async () =>
+      (await UtilsService.getAppTimezone()).timezone || "UTC",
     staleTime: Number.POSITIVE_INFINITY,
   })
 
@@ -937,7 +940,10 @@ function Remote() {
     },
   })
 
-  const historyLogs = historyLogWindow?.logs.map((entry) => entry.message) ?? []
+  const historyLogs = useMemo(
+    () => historyLogWindow?.logs.map((entry) => entry.message) ?? [],
+    [historyLogWindow?.logs],
+  )
 
   const handleStop = (clientId: string) => {
     send({ type: "STOP_CLIENT", clientId })
@@ -975,7 +981,6 @@ function Remote() {
     }
     return entries.filter((entry) => entry.level === logLevelFilter)
   }, [dialogLogs, logLevelFilter])
-  const visibleDialogLogs = visibleDialogEntries.map((entry) => entry.log)
   const dialogLoading = isHistoryDialogOpen ? historyLogLoading : liveLogLoading
   const normalizedHistorySearch = historySearch.trim().toLowerCase()
   const filteredExecutions = normalizedHistorySearch
@@ -1009,7 +1014,9 @@ function Remote() {
       setHistoryLogError(null)
       try {
         const prefetched =
-          skip == null ? historyLogPrefetchRef.current.get(executionId) : undefined
+          skip == null
+            ? historyLogPrefetchRef.current.get(executionId)
+            : undefined
         const windowData =
           prefetched ?? (await fetchExecutionLogWindow(executionId, skip))
         if (prefetched) {
@@ -1135,6 +1142,7 @@ function Remote() {
       historyLogSearchTotalLogs,
       historyLogWindow?.total,
       loadHistoryLogWindow,
+      logLevelFilter,
     ],
   )
 
@@ -1148,17 +1156,25 @@ function Remote() {
             historyLogSearchMatches.length
       await jumpToHistoryMatch(next)
     },
-    [historyLogSearchActiveIndex, historyLogSearchMatches.length, jumpToHistoryMatch],
+    [
+      historyLogSearchActiveIndex,
+      historyLogSearchMatches.length,
+      jumpToHistoryMatch,
+    ],
   )
 
-  const moveLiveMatch = useCallback((direction: 1 | -1) => {
-    if (liveLogSearchMatches.length === 0) return
-    setLiveLogSearchActiveIndex((current) =>
-      direction === 1
-        ? (current + 1) % liveLogSearchMatches.length
-        : (current - 1 + liveLogSearchMatches.length) % liveLogSearchMatches.length,
-    )
-  }, [liveLogSearchMatches.length])
+  const moveLiveMatch = useCallback(
+    (direction: 1 | -1) => {
+      if (liveLogSearchMatches.length === 0) return
+      setLiveLogSearchActiveIndex((current) =>
+        direction === 1
+          ? (current + 1) % liveLogSearchMatches.length
+          : (current - 1 + liveLogSearchMatches.length) %
+            liveLogSearchMatches.length,
+      )
+    },
+    [liveLogSearchMatches.length],
+  )
 
   const performHistoryLogSearch = useCallback(
     async (query: string) => {
@@ -1174,22 +1190,21 @@ function Remote() {
       }
 
       if (logLevelFilter !== "all") {
-        const matches = visibleDialogLogs.reduce<ClientExecutionLogSearchMatch[]>(
-          (result, message, visibleIndex) => {
-            const rawIndex = visibleDialogEntries[visibleIndex]?.index ?? visibleIndex
-            if (message.toLowerCase().includes(keyword.toLowerCase())) {
-              result.push({
-                id: rawIndex,
-                execution_id: historyExecution.id,
-                position: rawIndex,
-              })
-            }
-            return result
-          },
-          [],
-        )
+        const matches = visibleDialogEntries.reduce<
+          ClientExecutionLogSearchMatch[]
+        >((result, entry, visibleIndex) => {
+          const rawIndex = entry.index ?? visibleIndex
+          if (entry.log.toLowerCase().includes(keyword.toLowerCase())) {
+            result.push({
+              id: rawIndex,
+              execution_id: historyExecution.id,
+              position: rawIndex,
+            })
+          }
+          return result
+        }, [])
         setHistoryLogSearchMatches(matches)
-        setHistoryLogSearchTotalLogs(visibleDialogLogs.length)
+        setHistoryLogSearchTotalLogs(visibleDialogEntries.length)
         setHistoryLogSearchTotalMatches(matches.length)
         setHistoryLogSearchActiveIndex(0)
         pendingHistoryMatchPositionRef.current = matches[0]?.position ?? null
@@ -1209,8 +1224,7 @@ function Remote() {
           pendingHistoryMatchPositionRef.current = null
         }
       } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "搜索日志失败"
+        const message = error instanceof Error ? error.message : "搜索日志失败"
         toast.showErrorToast(message)
       } finally {
         setHistoryLogSearchLoading(false)
@@ -1222,11 +1236,13 @@ function Remote() {
       logLevelFilter,
       toast,
       visibleDialogEntries,
-      visibleDialogLogs,
     ],
   )
 
   useEffect(() => {
+    if (!isLiveDialogOpen) {
+      return
+    }
     const keyword = liveLogSearchQuery.trim().toLowerCase()
     if (!keyword) {
       setLiveLogSearchMatches([])
@@ -1247,14 +1263,14 @@ function Remote() {
       if (matches.length === 0) return 0
       return Math.min(current, matches.length - 1)
     })
-  }, [liveLogSearchQuery, visibleDialogEntries])
+  }, [isLiveDialogOpen, liveLogSearchQuery, visibleDialogEntries])
 
   useEffect(() => {
     if (!historyExecution || !historyLogSearchQuery.trim()) {
       return
     }
     void performHistoryLogSearch(historyLogSearchQuery)
-  }, [historyExecution, historyLogSearchQuery, logLevelFilter, performHistoryLogSearch])
+  }, [historyExecution, historyLogSearchQuery, performHistoryLogSearch])
 
   const handleRefresh = () => {
     void refetchTerminals()
@@ -1282,7 +1298,13 @@ function Remote() {
     return () => {
       unsubscribeCmdResult()
     }
-  }, [historyExecution, historyLogWindow, loadHistoryLogWindow, onMessage, queryClient])
+  }, [
+    historyExecution,
+    historyLogWindow,
+    loadHistoryLogWindow,
+    onMessage,
+    queryClient,
+  ])
 
   useEffect(() => {
     if (!historyExecution) {
@@ -1396,7 +1418,9 @@ function Remote() {
                 <TableHead>系统</TableHead>
                 <TableHead>状态</TableHead>
                 <TableHead>最后心跳</TableHead>
-                <TableHead className={cn("w-28", stickyActionHeadClass)}>操作</TableHead>
+                <TableHead className={cn("w-28", stickyActionHeadClass)}>
+                  操作
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1579,7 +1603,11 @@ function Remote() {
                     <TableHead>开始时间</TableHead>
                     <TableHead>耗时</TableHead>
                     <TableHead>结果</TableHead>
-                    <TableHead className={cn("w-40 text-right", stickyActionHeadClass)}>操作</TableHead>
+                    <TableHead
+                      className={cn("w-40 text-right", stickyActionHeadClass)}
+                    >
+                      操作
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1633,7 +1661,12 @@ function Remote() {
                         <ExecutionResultCell execution={execution} />
                       </TableCell>
 
-                      <TableCell className={cn("py-2.5 text-right", stickyActionCellClass)}>
+                      <TableCell
+                        className={cn(
+                          "py-2.5 text-right",
+                          stickyActionCellClass,
+                        )}
+                      >
                         <div className="flex items-center justify-end gap-1">
                           <Button
                             variant="ghost"
@@ -1708,7 +1741,9 @@ function Remote() {
             : dialogLogs
         }
         isLoading={dialogLoading}
-        searchQuery={isHistoryDialogOpen ? historyLogSearchQuery : liveLogSearchQuery}
+        searchQuery={
+          isHistoryDialogOpen ? historyLogSearchQuery : liveLogSearchQuery
+        }
         searchPlaceholder={
           isHistoryDialogOpen ? "搜索全部历史日志..." : "搜索当前实时日志..."
         }
@@ -1732,11 +1767,11 @@ function Remote() {
             ? historyLogSearchMatches.length > 0
             : liveLogSearchMatches.length > 0
         }
-        isSearching={
-          isHistoryDialogOpen && historyLogSearchLoading
-        }
+        isSearching={isHistoryDialogOpen && historyLogSearchLoading}
         highlightedIndex={
-          isHistoryDialogOpen ? activeHistoryMatchLocalIndex : activeLiveMatchIndex
+          isHistoryDialogOpen
+            ? activeHistoryMatchLocalIndex
+            : activeLiveMatchIndex
         }
         showLevelFilter
         levelFilter={logLevelFilter}
@@ -1762,7 +1797,9 @@ function Remote() {
             moveLiveMatch(-1)
           }
         }}
-        hasMoreBefore={isHistoryDialogOpen && !!historyLogWindow?.has_more_before}
+        hasMoreBefore={
+          isHistoryDialogOpen && !!historyLogWindow?.has_more_before
+        }
         hasMoreAfter={isHistoryDialogOpen && !!historyLogWindow?.has_more_after}
         isLoadingMoreBefore={historyLogLoadingBefore}
         isLoadingMoreAfter={historyLogLoadingAfter}

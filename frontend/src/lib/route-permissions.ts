@@ -1,11 +1,11 @@
 import { redirect } from "@tanstack/react-router"
 
-import {
-  AuthService,
-  type AuthGetProfileResponse,
-} from "@/client"
+import { ApiError, type AuthGetProfileResponse, AuthService } from "@/client"
 
 type PermissionKey = keyof NonNullable<AuthGetProfileResponse["permissions"]>
+
+const AUTH_REDIRECT_MESSAGE_KEY = "auth_redirect_message"
+const AUTH_REDIRECT_IN_PROGRESS_KEY = "auth_redirect_in_progress"
 
 const permissionRoutes: Array<{
   key: PermissionKey
@@ -36,7 +36,18 @@ export async function requirePermission(permission: PermissionKey) {
 
   try {
     profile = await AuthService.getProfile()
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError && [401, 403].includes(error.status)) {
+      const hasAccessToken = localStorage.getItem("access_token") !== null
+      localStorage.removeItem("access_token")
+      if (hasAccessToken) {
+        sessionStorage.setItem(
+          AUTH_REDIRECT_MESSAGE_KEY,
+          "登录已失效，请重新登录。",
+        )
+        sessionStorage.setItem(AUTH_REDIRECT_IN_PROGRESS_KEY, "true")
+      }
+    }
     throw redirect({ to: "/login" })
   }
 

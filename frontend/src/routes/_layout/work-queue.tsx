@@ -9,6 +9,7 @@ import {
   ListOrdered,
   Pause,
   PauseCircle,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -21,6 +22,7 @@ import { useEffect, useState } from "react"
 import {
   type ApiError,
   type CancelablePromise,
+  type WorkQueueItemCreate,
   type WorkQueueItemPublic,
   type WorkQueuePublic,
   WorkQueuesService,
@@ -425,10 +427,19 @@ function BatchItemForm({
 
   const batchMutation = useMutation({
     mutationFn: () =>
+      // The batch endpoint currently validates each item as WorkQueueItemCreate,
+      // so we inject the selected queue id per item to satisfy the API contract.
       WorkQueuesService.batchCreateItems({
         requestBody: {
           queue_id: selectedQueueId,
-          items: JSON.parse(payload),
+          items: (
+            JSON.parse(payload) as Array<Omit<WorkQueueItemCreate, "queue_id">>
+          ).map(
+            (item): WorkQueueItemCreate => ({
+              ...item,
+              queue_id: selectedQueueId,
+            }),
+          ),
         },
       }),
     onSuccess: (data: { count?: number }) => {
@@ -474,8 +485,9 @@ function BatchItemForm({
               className="font-mono text-xs"
             />
             <p className="text-xs text-muted-foreground">
-              传入数组，每项至少包含 `name`，可选
-              `priority`、`business_data`、`description`、`expire_time`。
+              传入数组，每项至少包含 `name`。当前所选队列的 `queue_id`
+              会自动注入，无需手填；可选 `priority`、`business_data`、
+              `description`、`expire_time`。
             </p>
           </div>
         </div>
@@ -982,7 +994,7 @@ function WorkQueue() {
                             setQueueFormOpen(true)
                           }}
                         >
-                          <Pause className="size-4" /> 编辑
+                          <Pencil className="size-4" /> 编辑
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() =>
@@ -1133,7 +1145,7 @@ function WorkQueue() {
           </SheetHeader>
 
           {selectedItem && (
-            <div className="mt-6 space-y-6">
+            <div className="px-4 pb-6 space-y-6">
               <div className="grid grid-cols-2 gap-3">
                 <Card className="gap-2">
                   <CardHeader className="pb-0">

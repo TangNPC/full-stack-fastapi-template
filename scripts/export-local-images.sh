@@ -42,14 +42,16 @@ set +a
 
 BACKEND_IMAGE="${DOCKER_IMAGE_BACKEND:-xbot-backend}:${TAG:-latest}"
 FRONTEND_IMAGE="${DOCKER_IMAGE_FRONTEND:-xbot-frontend}:${TAG:-latest}"
-POSTGRES_IMAGE="${POSTGRES_IMAGE:-postgres:18}"
-ADMINER_IMAGE="${ADMINER_IMAGE:-adminer:latest}"
+POSTGRES_IMAGE="${POSTGRES_IMAGE:-docker.m.daocloud.io/postgres:18}"
+REDIS_IMAGE="${REDIS_IMAGE:-docker.m.daocloud.io/redis:7}"
+ADMINER_IMAGE="${ADMINER_IMAGE:-docker.m.daocloud.io/library/adminer:latest}"
 case "${DEPLOY_MODE}" in
   full)
     IMAGES=(
       "${BACKEND_IMAGE}"
       "${FRONTEND_IMAGE}"
       "${POSTGRES_IMAGE}"
+      "${REDIS_IMAGE}"
       "${ADMINER_IMAGE}"
     )
     ;;
@@ -67,6 +69,10 @@ rm -f "${OUTPUT_PATH}"
 echo "Exporting images for mode: ${DEPLOY_MODE}"
 for image in "${IMAGES[@]}"; do
   echo "  - ${image}"
+  if ! docker image inspect "${image}" >/dev/null 2>&1; then
+    echo "    image not found locally, pulling..."
+    docker pull "${image}"
+  fi
 done
 
 docker save "${IMAGES[@]}" | gzip > "${OUTPUT_PATH}"

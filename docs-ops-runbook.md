@@ -78,8 +78,9 @@ DOCKER_IMAGE_BACKEND=xbot-backend
 DOCKER_IMAGE_FRONTEND=xbot-frontend
 TAG=latest
 
-POSTGRES_IMAGE=postgres:18
-ADMINER_IMAGE=adminer:latest
+POSTGRES_IMAGE=docker.m.daocloud.io/postgres:18
+REDIS_IMAGE=docker.m.daocloud.io/redis:7
+ADMINER_IMAGE=docker.m.daocloud.io/library/adminer:latest
 
 SMTP_HOST=
 SMTP_USER=
