@@ -1,12 +1,15 @@
 import asyncio
 from datetime import datetime
 
+from fastapi.testclient import TestClient
 from sqlmodel import Session, delete, select
 
 from app import models  # noqa: F401 - ensure SQLModel relationships are registered
+from app.core.config import settings
 from app.core.db import engine
 from app.executions.client_service import finish_client_execution
 from app.executions.models import ClientExecution, ClientExecutionLog
+from app.terminals.models import TerminalToken
 from app.main import app
 from app.ws.router import (
     get_client_execution_logs_endpoint,
@@ -16,6 +19,8 @@ from app.ws.router import (
     get_terminals,
     manager,
 )
+
+AUTH_OK = object()
 
 
 def run(coro):
@@ -53,6 +58,7 @@ def setup_function() -> None:
     with Session(engine) as session:
         session.execute(delete(ClientExecutionLog))
         session.execute(delete(ClientExecution))
+        session.execute(delete(TerminalToken))
         session.commit()
 
 
@@ -67,6 +73,7 @@ def teardown_function() -> None:
     with Session(engine) as session:
         session.execute(delete(ClientExecutionLog))
         session.execute(delete(ClientExecution))
+        session.execute(delete(TerminalToken))
         session.commit()
 
 
@@ -87,6 +94,68 @@ def test_ws_openapi_paths_use_api_v1_prefix() -> None:
     assert "/v1/remote/executions" not in paths
 
 
+def test_remote_rest_routes_require_auth() -> None:
+    client = TestClient(app)
+
+    response = client.get("/api/v1/remote/executions")
+
+    assert response.status_code in {401, 403}
+
+
+def test_admin_websocket_requires_remote_permission() -> None:
+    client = TestClient(app)
+
+    with client.websocket_connect("/api/v1/ws") as websocket:
+        websocket.send_json({
+            "type": "ADMIN_REGISTER",
+            "clientId": "admin-test",
+            "payload": {},
+        })
+        response = websocket.receive_json()
+
+    assert response["type"] == "ERROR"
+    assert response["message"] == "无权访问终端管理"
+    assert "admin-test" not in manager.admins
+
+
+def test_admin_websocket_accepts_superuser_token() -> None:
+    client = TestClient(app)
+    login = client.post(
+        f"{settings.API_V1_STR}/auth/login",
+        json={
+            "username": settings.FIRST_SUPERUSER,
+            "password": settings.FIRST_SUPERUSER_PASSWORD,
+        },
+    )
+    token = login.json()["access_token"]
+
+    with client.websocket_connect("/api/v1/ws") as websocket:
+        websocket.send_json({
+            "type": "ADMIN_REGISTER",
+            "clientId": "admin-test",
+            "payload": {"token": token},
+        })
+        response = websocket.receive_json()
+
+    assert response["type"] == "ADMIN_REGISTERED"
+    assert response["clientId"] == "admin-test"
+
+
+def test_terminal_token_bound_to_another_client_is_rejected() -> None:
+    with Session(engine) as session:
+        session.add(TerminalToken(
+            name="token-a",
+            token="token-a",
+            is_active=True,
+            bind_machine="client-a",
+        ))
+        session.commit()
+
+    token_info = run(manager.verify_token("token-a", "client-b"))
+
+    assert token_info is None
+
+
 def test_get_terminals_and_logs_return_expected_shapes() -> None:
     manager.client_info["client-a"] = {
         "clientId": "client-a",
@@ -103,8 +172,8 @@ def test_get_terminals_and_logs_return_expected_shapes() -> None:
         {"timestamp": 123456, "level": "info", "message": "hello", "clientId": "client-a"}
     ]
 
-    terminals = run(get_terminals())
-    logs = run(get_logs("client-a"))
+    terminals = run(get_terminals(AUTH_OK))
+    logs = run(get_logs("client-a", AUTH_OK))
 
     assert terminals[0]["clientId"] == "client-a"
     assert terminals[0]["clientName"] == "终端A"
@@ -140,8 +209,8 @@ def test_remote_execution_routes_serialize_datetime_with_custom_model() -> None:
         session.commit()
         execution_id = execution.id
 
-    executions = run(get_client_executions())
-    logs = run(get_client_execution_logs_endpoint(execution_id))
+    executions = run(get_client_executions(AUTH_OK))
+    logs = run(get_client_execution_logs_endpoint(execution_id, AUTH_OK))
 
     execution_payload = executions[0].model_dump(mode="json")
     log_payload = logs.logs[0].model_dump(mode="json")
@@ -185,7 +254,7 @@ def test_get_client_execution_logs_endpoint_returns_latest_window_by_default() -
         session.commit()
         execution_id = execution.id
 
-    logs = run(get_client_execution_logs_endpoint(execution_id))
+    logs = run(get_client_execution_logs_endpoint(execution_id, AUTH_OK))
 
     assert logs.total == 600
     assert logs.window_start == 100
@@ -224,7 +293,12 @@ def test_search_client_execution_logs_endpoint_returns_global_positions() -> Non
         session.commit()
         execution_id = execution.id
 
-    result = run(search_client_execution_logs_endpoint(execution_id, query="needle", limit=10))
+    result = run(search_client_execution_logs_endpoint(
+        execution_id,
+        query="needle",
+        _=AUTH_OK,
+        limit=10,
+    ))
 
     assert result.total_logs == 5
     assert result.total_matches == 2

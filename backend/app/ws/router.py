@@ -9,15 +9,22 @@ import asyncio
 from contextlib import suppress
 from asyncio import create_task
 import time
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+import jwt
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from jwt.exceptions import InvalidTokenError
 from sqlalchemy import select
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
+from app.api.deps import has_permission
+from app.auth.models import User
+from app.auth.schemas import TokenPayload
+from app.core import security
 from app.core.config import settings
 from app.core.db import AsyncSessionLocal
+from app.roles.models import Role, UserProfile
 from app.system_settings.service import get_screenshot_jpeg_quality
 from app.terminals.models import TerminalToken
 from app.executions.client_service import (
@@ -48,6 +55,7 @@ from app.ws.schemas import (
 )
 
 router = APIRouter()
+RemotePermission = Annotated[object, Depends(has_permission("remote"))]
 REDIS_TERMINAL_TTL_SECONDS = 90
 REDIS_CHANNEL = "xbot:ws:commands"
 
@@ -70,6 +78,37 @@ def _parse_execution_id(value: Any) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+async def _websocket_user_has_permission(token: str, permission_key: str) -> bool:
+    try:
+        payload = jwt.decode(
+            token, settings.jwt_secret, algorithms=[security.ALGORITHM]
+        )
+        token_data = TokenPayload(**payload)
+        if not token_data.sub:
+            return False
+        user_id = int(token_data.sub)
+    except (InvalidTokenError, ValueError):
+        return False
+
+    async with AsyncSessionLocal() as session:
+        user = await session.get(User, user_id)
+        if not user or not user.is_active:
+            return False
+        if user.is_superuser:
+            return True
+
+        result = await session.execute(
+            select(UserProfile).where(UserProfile.user_id == user.id)
+        )
+        profile = result.scalars().first()
+        if not profile or not profile.role_id:
+            return False
+
+        role = await session.get(Role, profile.role_id)
+        return bool(role and role.permissions.get(permission_key, False))
+
 
 # In-memory state
 class ConnectionManager:
@@ -448,7 +487,7 @@ class ConnectionManager:
             )
         return False
 
-    async def verify_token(self, token_value: str) -> dict | None:
+    async def verify_token(self, token_value: str, client_id: str = "") -> dict | None:
         async with AsyncSessionLocal() as session:
             result = await session.execute(
                 select(TerminalToken).where(
@@ -457,8 +496,11 @@ class ConnectionManager:
                 )
             )
             t = result.scalars().first()
-            if t:
-                return {"name": t.name, "tokenValue": t.token, "bind_machine": t.bind_machine}
+            if not t:
+                return None
+            if t.bind_machine and client_id and t.bind_machine != client_id:
+                return None
+            return {"name": t.name, "tokenValue": t.token, "bind_machine": t.bind_machine}
         return None
 
     async def bind_machine_if_needed(self, token_value: str, client_id: str) -> None:
@@ -495,7 +537,8 @@ async def websocket_endpoint(websocket: WebSocket):
             if msg_type == "REGISTER":
                 # Terminal client registration
                 token = data.get("token", "")
-                token_info = await manager.verify_token(token)
+                cid = data.get("clientId", "")
+                token_info = await manager.verify_token(token, cid)
                 if not token_info:
                     await websocket.send_text(json.dumps({
                         "type": "ERROR",
@@ -504,7 +547,6 @@ async def websocket_endpoint(websocket: WebSocket):
                     }))
                     continue
 
-                cid = data.get("clientId", "")
                 role = "client"
                 client_id = cid
                 manager.clients[cid] = websocket
@@ -546,6 +588,17 @@ async def websocket_endpoint(websocket: WebSocket):
                 })
 
             elif msg_type == "ADMIN_REGISTER":
+                payload = data.get("payload", {})
+                admin_token = payload.get("token", "") if isinstance(payload, dict) else ""
+                if not await _websocket_user_has_permission(admin_token, "remote"):
+                    await websocket.send_text(json.dumps({
+                        "type": "ERROR",
+                        "message": "无权访问终端管理",
+                        "timestamp": int(time.time() * 1000),
+                    }))
+                    await websocket.close(code=1008)
+                    break
+
                 role = "admin"
                 client_id = data.get("clientId", "")
                 manager.admins[client_id] = websocket
@@ -847,7 +900,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     "timestamp": int(time.time() * 1000),
                 })
 
-            elif msg_type == "CONFIG_UPDATE":
+            elif msg_type == "CONFIG_UPDATE" and role == "admin":
                 # Relay config to terminal
                 target = data.get("clientId", "")
                 if target:
@@ -861,7 +914,7 @@ async def websocket_endpoint(websocket: WebSocket):
 
 # REST endpoints
 @router.get("/terminals", response_model=list[TerminalClientInfo])
-async def get_terminals():
+async def get_terminals(_: RemotePermission):
     """List all online terminal clients."""
     return [
         info for info in await manager.list_terminal_info()
@@ -870,7 +923,7 @@ async def get_terminals():
 
 
 @router.get("/logs/{client_id}", response_model=ClientLogsResponse)
-async def get_logs(client_id: str):
+async def get_logs(client_id: str, _: RemotePermission):
     """Get log buffer for a specific client."""
     return {
         "clientId": client_id,
@@ -884,7 +937,7 @@ async def get_logs(client_id: str):
 
 
 @router.post("/remote/dispatch", response_model=DispatchCommandResponse)
-async def dispatch_command(data: DispatchCommandIn):
+async def dispatch_command(data: DispatchCommandIn, _: RemotePermission):
     """Dispatch a command to a terminal client."""
     client_id = data.clientId
     client_info = await manager.get_terminal_info(client_id) if client_id else None
@@ -930,7 +983,7 @@ async def dispatch_command(data: DispatchCommandIn):
 
 
 @router.post("/internal/kick-by-token", response_model=KickByTokenResponse)
-async def kick_by_token(data: KickByTokenIn):
+async def kick_by_token(data: KickByTokenIn, _: RemotePermission):
     """Internal: kick all clients using a specific token."""
     token_value = data.token
     kicked = []
@@ -951,6 +1004,7 @@ async def kick_by_token(data: KickByTokenIn):
 
 @router.get("/remote/executions", response_model=list[ClientExecutionPublic])
 async def get_client_executions(
+    _: RemotePermission,
     client_id: str | None = None,
     skip: int = 0,
     limit: int = 50,
@@ -986,6 +1040,7 @@ async def get_client_executions(
 )
 async def get_client_execution_logs_endpoint(
     execution_id: int,
+    _: RemotePermission,
     skip: int | None = None,
     limit: int = 500,
 ):
@@ -1045,6 +1100,7 @@ async def get_client_execution_logs_endpoint(
 async def search_client_execution_logs_endpoint(
     execution_id: int,
     query: str,
+    _: RemotePermission,
     limit: int = 200,
 ):
     """Search all logs for a specific execution."""
@@ -1076,7 +1132,10 @@ async def search_client_execution_logs_endpoint(
     "/remote/executions/{execution_id}",
     response_model=DeleteClientExecutionResponse,
 )
-async def delete_client_execution_endpoint(execution_id: int):
+async def delete_client_execution_endpoint(
+    execution_id: int,
+    _: RemotePermission,
+):
     async with AsyncSessionLocal() as session:
         deleted = await delete_client_execution(session, execution_id)
         if not deleted:

@@ -131,6 +131,8 @@ async def verify_token(
     token = result.scalars().first()
     if not token:
         return {"valid": False, "message": "令牌无效或已禁用"}
+    if client_id and token.bind_machine and token.bind_machine != client_id:
+        return {"valid": False, "message": "令牌已绑定到其它机器"}
     token.last_used_at = now_in_app_timezone()
     if client_id and not token.bind_machine:
         token.bind_machine = client_id

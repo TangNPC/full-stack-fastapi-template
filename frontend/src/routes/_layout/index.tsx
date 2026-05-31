@@ -338,10 +338,10 @@ function ExecutionTrendChart({
   }>
 }) {
   return (
-    <div className="rounded-xl border bg-muted/15 p-4">
+    <div className="min-w-0 rounded-xl border bg-muted/15 p-4">
       <ChartContainer
         config={executionTrendConfig}
-        className="aspect-auto h-72 w-full"
+        className="aspect-auto h-72 min-h-72 w-full min-w-0"
       >
         <AreaChart
           accessibilityLayer

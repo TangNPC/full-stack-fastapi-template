@@ -2017,10 +2017,22 @@ function Remote() {
                     key={clientId}
                     className="overflow-hidden rounded-2xl border bg-card shadow-sm"
                   >
-                    <button
-                      type="button"
-                      className="group block w-full"
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      className="group block w-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                       onClick={() => {
+                        setScreenshotTerminalId(clientId)
+                        setScreenshotTerminalName(terminalName)
+                        setScreenshotRequestId(null)
+                        setScreenshotImageSrc(preview.imageSrc)
+                        setScreenshotCapturedAt(preview.capturedAt)
+                        setScreenshotLoading(preview.loading)
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget) return
+                        if (event.key !== "Enter" && event.key !== " ") return
+                        event.preventDefault()
                         setScreenshotTerminalId(clientId)
                         setScreenshotTerminalName(terminalName)
                         setScreenshotRequestId(null)
@@ -2081,7 +2093,7 @@ function Remote() {
                             : "点击查看"}
                         </div>
                       </div>
-                    </button>
+                    </div>
                   </div>
                 )
               })}
