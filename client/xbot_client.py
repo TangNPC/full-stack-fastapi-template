@@ -20,6 +20,8 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QThread, Signal, QSharedMemory
 import websocket
+from PySide6.QtCore import QByteArray, QBuffer, QIODevice
+from PySide6.QtGui import QGuiApplication
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1673,6 +1675,71 @@ class MainWindow(QMainWindow):
                 "payload": {"token": token or ""}
             })
 
+    def _handle_request_screenshot(self, data: dict):
+        request_id = data.get("requestId", "")
+        profile = str(data.get("profile", "detail") or "detail").lower()
+        jpeg_quality_raw = data.get("jpegQuality", 96)
+        try:
+            jpeg_quality = int(jpeg_quality_raw)
+        except (TypeError, ValueError):
+            jpeg_quality = 96
+        jpeg_quality = max(1, min(100, jpeg_quality))
+        payload: dict[str, Any]
+        try:
+            screen = QGuiApplication.primaryScreen()
+            if screen is None:
+                raise RuntimeError("未检测到可用屏幕")
+            pixmap = screen.grabWindow(0)
+            if pixmap.isNull():
+                raise RuntimeError("截图失败，未获取到屏幕内容")
+
+            byte_array = QByteArray()
+            buffer = QBuffer(byte_array)
+            if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
+                raise RuntimeError("截图缓冲区打开失败")
+            image_format = "JPG"
+            mime_type = "image/jpeg"
+            if not pixmap.save(buffer, image_format, jpeg_quality):
+                byte_array.clear()
+                buffer.close()
+                if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
+                    raise RuntimeError("截图缓冲区重新打开失败")
+                image_format = "PNG"
+                mime_type = "image/png"
+                if not pixmap.save(buffer, image_format):
+                    raise RuntimeError("截图编码失败")
+            image_base64 = bytes(byte_array.toBase64()).decode("ascii")
+            payload = {
+                "success": True,
+                "imageBase64": image_base64,
+                "mimeType": mime_type,
+                "capturedAt": int(time.time() * 1000),
+                "profile": profile,
+                "jpegQuality": jpeg_quality,
+            }
+            self._log_msg(
+                f"[REQUEST_SCREENSHOT] requestId={request_id}, profile={profile}, quality={jpeg_quality}, format={image_format}, captured"
+            )
+        except Exception as e:
+            payload = {
+                "success": False,
+                "error": str(e),
+                "profile": profile,
+                "jpegQuality": jpeg_quality,
+            }
+            self._log_msg(
+                f"[REQUEST_SCREENSHOT] requestId={request_id}, profile={profile}, failed: {e}"
+            )
+
+        ws_thread = self.ws_thread
+        if ws_thread:
+            self._send_ws_message({
+                "type": "SCREENSHOT_RESPONSE",
+                "clientId": ws_thread.client_id,
+                "requestId": request_id,
+                "payload": payload,
+            })
+
     def _start_shadowbot_wait(
         self,
         robot_uuid: str | None,
@@ -1772,6 +1839,10 @@ class MainWindow(QMainWindow):
 
             if kind == "REQUEST_TOKEN":
                 self._handle_request_token(d)
+                return
+
+            if kind == "REQUEST_SCREENSHOT":
+                self._handle_request_screenshot(d)
                 return
 
             if kind == "CMD_START":

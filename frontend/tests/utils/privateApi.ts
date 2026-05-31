@@ -1,6 +1,4 @@
-// Note: the `PrivateService` is only available when generating the client
-// for local environments
-import { OpenAPI, PrivateService } from "../../src/client"
+import { OpenAPI, UsersService } from "../../src/client"
 
 OpenAPI.BASE = `${process.env.VITE_API_URL}`
 
@@ -11,12 +9,13 @@ export const createUser = async ({
   email: string
   password: string
 }) => {
-  return await PrivateService.createUser({
+  const username = email.split("@")[0] || `user-${Date.now()}`
+
+  return await UsersService.createUser({
     requestBody: {
+      username,
       email,
       password,
-      is_verified: true,
-      full_name: "Test User",
     },
   })
 }

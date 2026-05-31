@@ -5,6 +5,7 @@ import {
   ChevronsUpDown,
   Copy,
   FileText,
+  Image,
   Key,
   Loader2,
   Monitor,
@@ -94,6 +95,7 @@ import { cn } from "@/lib/utils"
 const POLL_INTERVAL = 5000
 const HISTORY_LOG_PAGE_SIZE = 500
 const HISTORY_LOG_REFRESH_INTERVAL = 3000
+const SCREENSHOT_REFRESH_INTERVAL = 15000
 
 function formatDateTime(
   value: string | null | undefined,
@@ -147,6 +149,21 @@ type ClientExecutionLogSearchResponse = {
   total_logs: number
   total_matches: number
   matches: ClientExecutionLogSearchMatch[]
+}
+
+type ScreenshotResponsePayload = {
+  success?: boolean
+  imageBase64?: string
+  mimeType?: string
+  error?: string
+  capturedAt?: number
+}
+
+type TerminalScreenshotPreview = {
+  imageSrc: string | null
+  capturedAt: number | null
+  loading: boolean
+  error: string | null
 }
 
 type ShadowBotResult = {
@@ -297,6 +314,199 @@ function ExecutionResultCell({ execution }: { execution: ClientExecution }) {
         {summary}
       </span>
     </div>
+  )
+}
+
+function ScreenshotPreviewDialog({
+  open,
+  onOpenChange,
+  onRefresh,
+  terminalName,
+  imageSrc,
+  capturedAt,
+  isLoading,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onRefresh: () => void
+  terminalName: string
+  imageSrc: string | null
+  capturedAt: number | null
+  isLoading: boolean
+}) {
+  const [viewerScale, setViewerScale] = useState(1)
+  const [viewerOffset, setViewerOffset] = useState({ x: 0, y: 0 })
+  const [isDragging, setIsDragging] = useState(false)
+  const dragStartRef = useRef<{
+    x: number
+    y: number
+    offsetX: number
+    offsetY: number
+  } | null>(null)
+
+  useEffect(() => {
+    if (!open) {
+      setViewerScale(1)
+      setViewerOffset({ x: 0, y: 0 })
+      setIsDragging(false)
+      dragStartRef.current = null
+    }
+  }, [open])
+
+  const handleViewerWheel = useCallback(
+    (event: React.WheelEvent<HTMLDivElement>) => {
+      event.preventDefault()
+      const delta = event.deltaY < 0 ? 0.12 : -0.12
+      setViewerScale((current) => {
+        const next = Math.min(
+          4,
+          Math.max(0.5, Number((current + delta).toFixed(2))),
+        )
+        if (next <= 1) {
+          setViewerOffset({ x: 0, y: 0 })
+        }
+        return next
+      })
+    },
+    [],
+  )
+
+  const handlePointerDown = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (viewerScale <= 1) return
+      setIsDragging(true)
+      dragStartRef.current = {
+        x: event.clientX,
+        y: event.clientY,
+        offsetX: viewerOffset.x,
+        offsetY: viewerOffset.y,
+      }
+    },
+    [viewerOffset.x, viewerOffset.y, viewerScale],
+  )
+
+  const handlePointerMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!dragStartRef.current || viewerScale <= 1) return
+      const dx = event.clientX - dragStartRef.current.x
+      const dy = event.clientY - dragStartRef.current.y
+      setViewerOffset({
+        x: dragStartRef.current.offsetX + dx,
+        y: dragStartRef.current.offsetY + dy,
+      })
+    },
+    [viewerScale],
+  )
+
+  const handlePointerUp = useCallback(() => {
+    setIsDragging(false)
+    dragStartRef.current = null
+  }, [])
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        className="fixed! inset-2! top-2! left-2! right-2! bottom-2! flex! h-auto! w-auto! max-h-none! max-w-none! translate-x-0! translate-y-0! items-center! justify-center! overflow-hidden border bg-background/98 p-0 shadow-2xl sm:inset-4! sm:top-4! sm:left-4! sm:right-4! sm:bottom-4!"
+      >
+        {isLoading ? (
+          <div className="flex h-full w-full items-center justify-center bg-muted/20 text-sm text-muted-foreground">
+            <Loader2 className="mr-2 size-4 animate-spin" />
+            正在请求终端截图...
+          </div>
+        ) : imageSrc ? (
+          <div className="flex h-full w-full flex-col overflow-hidden rounded-lg">
+            <div className="flex items-center justify-between border-b bg-background/90 px-4 py-2 text-sm">
+              <div className="min-w-0">
+                <div className="truncate font-medium">
+                  {terminalName || "远程终端截图"}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {capturedAt
+                    ? new Date(capturedAt).toLocaleString("zh-CN", {
+                        hour12: false,
+                      })
+                    : "截图预览"}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <span className="rounded-full border px-2 py-1 text-muted-foreground">
+                  缩放 {Math.round(viewerScale * 100)}%
+                </span>
+                <button
+                  type="button"
+                  className="rounded-full border px-2 py-1 hover:bg-accent"
+                  onClick={onRefresh}
+                >
+                  {isLoading ? "刷新中..." : "刷新截图"}
+                </button>
+                <button
+                  type="button"
+                  className="rounded-full border px-2 py-1 hover:bg-accent"
+                  onClick={() => {
+                    setViewerScale(1)
+                    setViewerOffset({ x: 0, y: 0 })
+                  }}
+                >
+                  适应窗口
+                </button>
+                <button
+                  type="button"
+                  className="rounded-full border px-2 py-1 hover:bg-accent"
+                  onClick={() =>
+                    window.open(imageSrc, "_blank", "noopener,noreferrer")
+                  }
+                >
+                  打开原图
+                </button>
+                <button
+                  type="button"
+                  className="rounded-full border px-2 py-1 hover:bg-accent"
+                  onClick={() => onOpenChange(false)}
+                >
+                  关闭
+                </button>
+              </div>
+            </div>
+            <div
+              className={cn(
+                "relative flex-1 overflow-hidden bg-muted/20",
+                viewerScale > 1
+                  ? isDragging
+                    ? "cursor-grabbing"
+                    : "cursor-grab"
+                  : "cursor-default",
+              )}
+              onWheel={handleViewerWheel}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerLeave={handlePointerUp}
+            >
+              <div className="flex h-full w-full items-center justify-center overflow-hidden">
+                <img
+                  src={imageSrc}
+                  alt={`${terminalName} 截图大图预览`}
+                  draggable={false}
+                  className="max-h-full max-w-full select-none object-contain"
+                  style={{
+                    transform: `translate(${viewerOffset.x}px, ${viewerOffset.y}px) scale(${viewerScale})`,
+                    transformOrigin: "center center",
+                    transition: isDragging
+                      ? "none"
+                      : "transform 120ms ease-out",
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex h-full w-full items-center justify-center bg-muted/20 text-sm text-muted-foreground">
+            暂无截图可显示
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -729,7 +939,7 @@ function DispatchDialog({
                 </PopoverTrigger>
 
                 <PopoverContent
-                  className="w-[var(--radix-popover-trigger-width)] p-0"
+                  className="w-(--radix-popover-trigger-width) p-0"
                   align="start"
                 >
                   <div className="flex items-center border-b px-3">
@@ -856,6 +1066,23 @@ function Remote() {
   const [historySearch, setHistorySearch] = useState("")
   const [historyExecution, setHistoryExecution] =
     useState<ClientExecution | null>(null)
+  const [screenshotTerminalId, setScreenshotTerminalId] = useState<
+    string | null
+  >(null)
+  const [screenshotTerminalName, setScreenshotTerminalName] = useState("")
+  const [screenshotRequestId, setScreenshotRequestId] = useState<string | null>(
+    null,
+  )
+  const [screenshotImageSrc, setScreenshotImageSrc] = useState<string | null>(
+    null,
+  )
+  const [screenshotCapturedAt, setScreenshotCapturedAt] = useState<
+    number | null
+  >(null)
+  const [screenshotLoading, setScreenshotLoading] = useState(false)
+  const [terminalScreenshots, setTerminalScreenshots] = useState<
+    Record<string, TerminalScreenshotPreview>
+  >({})
   const [historyLogWindow, setHistoryLogWindow] =
     useState<ClientExecutionLogWindow | null>(null)
   const [historyLogError, setHistoryLogError] = useState<string | null>(null)
@@ -950,6 +1177,89 @@ function Remote() {
     toast.showSuccessToast?.("停止指令已发送")
     setStopTarget(null)
   }
+
+  const handleRequestScreenshot = useCallback(
+    (
+      terminal: TerminalClientInfo,
+      options?: { silent?: boolean; profile?: "preview" | "detail" },
+    ) => {
+      const clientId = terminal.clientId || (terminal as any).id
+      if (!clientId) {
+        toast.showErrorToast("未找到终端 ID")
+        return
+      }
+      const silent = options?.silent === true
+      const profile = options?.profile || (silent ? "preview" : "detail")
+
+      const requestId = `screenshot-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      if (!silent) {
+        setScreenshotTerminalId(clientId)
+        setScreenshotTerminalName(
+          terminal.clientName || terminal.hostname || clientId,
+        )
+        setScreenshotRequestId(requestId)
+        setScreenshotImageSrc(null)
+        setScreenshotCapturedAt(null)
+        setScreenshotLoading(true)
+      }
+      setTerminalScreenshots((current) => ({
+        ...current,
+        [clientId]: {
+          imageSrc: current[clientId]?.imageSrc || null,
+          capturedAt: current[clientId]?.capturedAt || null,
+          loading: true,
+          error: null,
+        },
+      }))
+
+      const sent = send({
+        type: "REQUEST_SCREENSHOT",
+        clientId,
+        requestId,
+        profile,
+      })
+
+      if (!sent) {
+        if (!silent) {
+          setScreenshotLoading(false)
+          toast.showErrorToast("WebSocket 未连接，无法请求截图")
+        }
+        setTerminalScreenshots((current) => ({
+          ...current,
+          [clientId]: {
+            imageSrc: current[clientId]?.imageSrc || null,
+            capturedAt: current[clientId]?.capturedAt || null,
+            loading: false,
+            error: "WebSocket 未连接",
+          },
+        }))
+        return
+      }
+
+      window.setTimeout(() => {
+        setTerminalScreenshots((current) => {
+          const preview = current[clientId]
+          if (!preview?.loading) {
+            return current
+          }
+          if (!silent) {
+            setScreenshotLoading(false)
+            toast.showErrorToast("截图请求超时，请确认终端客户端已更新")
+          }
+          return {
+            ...current,
+            [clientId]: {
+              imageSrc: preview.imageSrc,
+              capturedAt: preview.capturedAt,
+              loading: false,
+              error: "截图请求超时",
+            },
+          }
+        })
+      }, 15000)
+    },
+    [send, toast],
+  )
 
   const onlineCount = terminalList.length
   const isHistoryDialogOpen = !!historyExecution
@@ -1274,6 +1584,11 @@ function Remote() {
 
   const handleRefresh = () => {
     void refetchTerminals()
+    if (activeTab === "monitor") {
+      terminalList.forEach((terminal) => {
+        handleRequestScreenshot(terminal, { silent: true, profile: "preview" })
+      })
+    }
     if (liveLogClientId) void refetchLiveLogs()
     if (historyExecution) {
       void loadHistoryLogWindow(
@@ -1305,6 +1620,60 @@ function Remote() {
     onMessage,
     queryClient,
   ])
+
+  useEffect(() => {
+    const unsubscribeScreenshot = onMessage(
+      "SCREENSHOT_RESPONSE",
+      (data: {
+        clientId?: string
+        requestId?: string
+        payload?: ScreenshotResponsePayload
+      }) => {
+        if (!data.clientId) {
+          return
+        }
+        const payload = data.payload || {}
+        const previewImageSrc =
+          payload.success && payload.imageBase64
+            ? `data:${payload.mimeType || "image/png"};base64,${payload.imageBase64}`
+            : null
+
+        setTerminalScreenshots((current) => ({
+          ...current,
+          [data.clientId!]: {
+            imageSrc:
+              previewImageSrc || current[data.clientId!]?.imageSrc || null,
+            capturedAt:
+              payload.capturedAt || current[data.clientId!]?.capturedAt || null,
+            loading: false,
+            error:
+              payload.success && payload.imageBase64
+                ? null
+                : payload.error || "终端截图失败",
+          },
+        }))
+
+        if (
+          data.clientId !== screenshotTerminalId ||
+          !data.requestId ||
+          data.requestId !== screenshotRequestId
+        ) {
+          return
+        }
+        setScreenshotLoading(false)
+        if (!payload.success || !payload.imageBase64) {
+          toast.showErrorToast(payload.error || "终端截图失败")
+          return
+        }
+        setScreenshotCapturedAt(payload.capturedAt || Date.now())
+        setScreenshotImageSrc(previewImageSrc)
+      },
+    )
+
+    return () => {
+      unsubscribeScreenshot()
+    }
+  }, [onMessage, screenshotRequestId, screenshotTerminalId, toast])
 
   useEffect(() => {
     if (!historyExecution) {
@@ -1367,6 +1736,32 @@ function Remote() {
     loadHistoryLogWindow,
   ])
 
+  useEffect(() => {
+    if (activeTab !== "monitor" || terminalList.length === 0) {
+      return
+    }
+
+    terminalList.forEach((terminal) => {
+      handleRequestScreenshot(terminal, {
+        silent: true,
+        profile: "preview",
+      })
+    })
+
+    const timer = window.setInterval(() => {
+      terminalList.forEach((terminal) => {
+        handleRequestScreenshot(terminal, {
+          silent: true,
+          profile: "preview",
+        })
+      })
+    }, SCREENSHOT_REFRESH_INTERVAL)
+
+    return () => {
+      window.clearInterval(timer)
+    }
+  }, [activeTab, handleRequestScreenshot, terminalList])
+
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -1379,6 +1774,7 @@ function Remote() {
           <div className="flex items-center gap-2 flex-wrap">
             <TabsList>
               <TabsTrigger value="terminals">终端列表</TabsTrigger>
+              <TabsTrigger value="monitor">监控预览</TabsTrigger>
               <TabsTrigger value="history">运行记录</TabsTrigger>
             </TabsList>
           </div>
@@ -1511,6 +1907,23 @@ function Remote() {
                             className="size-8"
                             onClick={(event) => {
                               event.stopPropagation()
+                              handleRequestScreenshot(terminal)
+                            }}
+                          >
+                            <Image className="size-3.5" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>查看截图</TooltipContent>
+                      </Tooltip>
+
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            onClick={(event) => {
+                              event.stopPropagation()
                               setHistoryExecution(null)
                               setLiveLogClientId(
                                 terminal.clientId || terminal.id,
@@ -1579,6 +1992,101 @@ function Remote() {
               )}
             </TableBody>
           </Table>
+        </TabsContent>
+
+        <TabsContent value="monitor">
+          {terminalList.length === 0 ? (
+            <div className="rounded-lg border py-10 text-center text-sm text-muted-foreground">
+              暂无在线终端
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+              {terminalList.map((terminal) => {
+                const clientId = terminal.clientId || (terminal as any).id
+                const preview = terminalScreenshots[clientId] || {
+                  imageSrc: null,
+                  capturedAt: null,
+                  loading: false,
+                  error: null,
+                }
+                const terminalName =
+                  terminal.clientName || terminal.hostname || clientId
+
+                return (
+                  <div
+                    key={clientId}
+                    className="overflow-hidden rounded-2xl border bg-card shadow-sm"
+                  >
+                    <button
+                      type="button"
+                      className="group block w-full"
+                      onClick={() => {
+                        setScreenshotTerminalId(clientId)
+                        setScreenshotTerminalName(terminalName)
+                        setScreenshotRequestId(null)
+                        setScreenshotImageSrc(preview.imageSrc)
+                        setScreenshotCapturedAt(preview.capturedAt)
+                        setScreenshotLoading(preview.loading)
+                      }}
+                    >
+                      <div className="relative aspect-video overflow-hidden bg-muted/20">
+                        {preview.loading ? (
+                          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                            <Loader2 className="mr-2 size-4 animate-spin" />
+                            正在刷新截图...
+                          </div>
+                        ) : preview.imageSrc ? (
+                          <img
+                            src={preview.imageSrc}
+                            alt={`${terminalName} 监控预览`}
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                          />
+                        ) : (
+                          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                            {preview.error || "暂未获取到截图"}
+                          </div>
+                        )}
+
+                        <div className="pointer-events-none absolute top-2 left-2 max-w-[calc(100%-4.5rem)] rounded-md border border-white/10 bg-black/18 px-2.5 py-1.5 text-left text-white shadow-sm backdrop-blur-sm">
+                          <div className="min-w-0">
+                            <div className="truncate text-[13px] font-medium leading-none">
+                              {terminalName}
+                            </div>
+                            <div className="mt-1 truncate text-[10px] leading-none text-white/72">
+                              {clientId}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="absolute top-2 right-2">
+                          <Button
+                            variant="secondary"
+                            size="icon"
+                            className="size-7 border border-white/10 bg-black/18 text-white shadow-sm backdrop-blur-sm hover:bg-black/28"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              handleRequestScreenshot(terminal, {
+                                silent: true,
+                                profile: "preview",
+                              })
+                            }}
+                          >
+                            <RefreshCw className="size-3" />
+                          </Button>
+                        </div>
+
+                        <div className="pointer-events-none absolute bottom-2 left-2 rounded-md border border-white/10 bg-black/16 px-2.5 py-1 text-left text-[10px] leading-none text-white/88 shadow-sm backdrop-blur-sm">
+                          {preview.capturedAt
+                            ? `更新 ${new Date(preview.capturedAt).toLocaleTimeString("zh-CN", { hour12: false })}`
+                            : "点击查看"}
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="history">
@@ -1813,6 +2321,35 @@ function Remote() {
             void loadNewerHistoryLogs()
           }
         }}
+      />
+
+      <ScreenshotPreviewDialog
+        open={!!screenshotTerminalId}
+        onOpenChange={(open) => {
+          if (!open) {
+            setScreenshotTerminalId(null)
+            setScreenshotTerminalName("")
+            setScreenshotRequestId(null)
+            setScreenshotImageSrc(null)
+            setScreenshotCapturedAt(null)
+            setScreenshotLoading(false)
+          }
+        }}
+        onRefresh={() => {
+          const terminal = terminalList.find((item) => {
+            const clientId = item.clientId || (item as any).id
+            return clientId === screenshotTerminalId
+          })
+          if (!terminal) {
+            toast.showErrorToast("未找到当前终端")
+            return
+          }
+          handleRequestScreenshot(terminal, { profile: "detail" })
+        }}
+        terminalName={screenshotTerminalName}
+        imageSrc={screenshotImageSrc}
+        capturedAt={screenshotCapturedAt}
+        isLoading={screenshotLoading}
       />
 
       <AlertDialog open={!!stopTarget} onOpenChange={() => setStopTarget(null)}>

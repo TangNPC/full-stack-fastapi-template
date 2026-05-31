@@ -9,7 +9,7 @@ from pydantic import (
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing_extensions import Self
 
-# Compute .env path relative to this file: core/config.py → app → backend → rebulid
+# Compute .env path relative to this file: core/config.py -> app -> backend -> repo root
 _ENV_FILE = Path(__file__).resolve().parent.parent.parent.parent / ".env"
 
 

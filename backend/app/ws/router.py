@@ -18,6 +18,7 @@ from redis.exceptions import RedisError
 
 from app.core.config import settings
 from app.core.db import AsyncSessionLocal
+from app.system_settings.service import get_screenshot_jpeg_quality
 from app.terminals.models import TerminalToken
 from app.executions.client_service import (
     count_client_execution_logs,
@@ -744,6 +745,43 @@ async def websocket_endpoint(websocket: WebSocket):
                             "timestamp": int(time.time() * 1000),
                         }))
 
+            elif msg_type == "REQUEST_SCREENSHOT" and role == "admin":
+                target = data.get("clientId", "")
+                request_id = data.get("requestId", "")
+                profile = data.get("profile", "detail")
+                if not target:
+                    await websocket.send_text(json.dumps({
+                        "type": "SCREENSHOT_RESPONSE",
+                        "clientId": "",
+                        "requestId": request_id,
+                        "payload": {
+                            "success": False,
+                            "error": "clientId 不能为空",
+                        },
+                        "timestamp": int(time.time() * 1000),
+                    }))
+                else:
+                    async with AsyncSessionLocal() as session:
+                        jpeg_quality = await get_screenshot_jpeg_quality(session)
+                    sent = await manager.send_to_client(target, {
+                        "type": "REQUEST_SCREENSHOT",
+                        "requestId": request_id,
+                        "profile": profile,
+                        "jpegQuality": jpeg_quality,
+                        "timestamp": int(time.time() * 1000),
+                    })
+                    if not sent:
+                        await websocket.send_text(json.dumps({
+                            "type": "SCREENSHOT_RESPONSE",
+                            "clientId": target,
+                            "requestId": request_id,
+                            "payload": {
+                                "success": False,
+                                "error": "终端不在线",
+                            },
+                            "timestamp": int(time.time() * 1000),
+                        }))
+
             elif msg_type == "TOKEN_RESPONSE" and role == "client":
                 payload = data.get("payload", {})
                 await manager.broadcast_to_admins({
@@ -751,6 +789,16 @@ async def websocket_endpoint(websocket: WebSocket):
                     "clientId": client_id,
                     "token": payload.get("token", "") if isinstance(payload, dict) else "",
                     "requestId": data.get("requestId", ""),
+                    "timestamp": int(time.time() * 1000),
+                })
+
+            elif msg_type == "SCREENSHOT_RESPONSE" and role == "client":
+                payload = data.get("payload", {})
+                await manager.broadcast_to_admins({
+                    "type": "SCREENSHOT_RESPONSE",
+                    "clientId": client_id,
+                    "requestId": data.get("requestId", ""),
+                    "payload": payload if isinstance(payload, dict) else {},
                     "timestamp": int(time.time() * 1000),
                 })
 
