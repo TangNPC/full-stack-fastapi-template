@@ -98,10 +98,10 @@ function LoginRecordsTable() {
 
 function LoginRecordsPage() {
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">登录记录</h1>
-        <p className="text-muted-foreground">
+    <div className="xbot-page">
+      <div className="xbot-page-header">
+        <h1 className="xbot-page-title">登录记录</h1>
+        <p className="xbot-page-description">
           查看什么用户在什么时候以什么 ID 登录了系统
         </p>
       </div>

@@ -46,18 +46,18 @@ export const SidebarAppearance = () => {
             data-testid="light-mode"
             onClick={() => setTheme("light")}
           >
-            <Sun className="mr-2 h-4 w-4" />
+            <Sun className="h-4 w-4" />
             浅色
           </DropdownMenuItem>
           <DropdownMenuItem
             data-testid="dark-mode"
             onClick={() => setTheme("dark")}
           >
-            <Moon className="mr-2 h-4 w-4" />
+            <Moon className="h-4 w-4" />
             深色
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setTheme("system")}>
-            <Monitor className="mr-2 h-4 w-4" />
+            <Monitor className="h-4 w-4" />
             跟随系统
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -84,18 +84,18 @@ export const Appearance = () => {
             data-testid="light-mode"
             onClick={() => setTheme("light")}
           >
-            <Sun className="mr-2 h-4 w-4" />
+            <Sun className="h-4 w-4" />
             浅色
           </DropdownMenuItem>
           <DropdownMenuItem
             data-testid="dark-mode"
             onClick={() => setTheme("dark")}
           >
-            <Moon className="mr-2 h-4 w-4" />
+            <Moon className="h-4 w-4" />
             深色
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setTheme("system")}>
-            <Monitor className="mr-2 h-4 w-4" />
+            <Monitor className="h-4 w-4" />
             跟随系统
           </DropdownMenuItem>
         </DropdownMenuContent>

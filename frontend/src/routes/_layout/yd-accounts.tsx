@@ -1,6 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { Link, Plus, RefreshCw, Star, Trash2, Unlink } from "lucide-react"
+import {
+  Link,
+  MoreHorizontal,
+  Plus,
+  RefreshCw,
+  Star,
+  Trash2,
+  Unlink,
+} from "lucide-react"
 import { useState } from "react"
 
 import { type YDAccountPublic, YdAccountsService } from "@/client"
@@ -144,164 +152,166 @@ function YdAccounts() {
   const online = accounts?.filter((a) => a.status === "online").length || 0
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">账号管理</h1>
-        <p className="text-muted-foreground">
+    <div className="xbot-page">
+      <div className="xbot-page-header">
+        <h1 className="xbot-page-title">账号管理</h1>
+        <p className="xbot-page-description">
           管理影刀账号的绑定与连接 · 在线 {online}/{accounts?.length || 0}
         </p>
       </div>
 
-      <div className="flex items-center gap-2">
-        <Dialog open={addOpen} onOpenChange={setAddOpen}>
-          <DialogTrigger asChild>
-            <Button size="sm">
-              <Plus className="size-4" /> 添加账号
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>添加影刀账号</DialogTitle>
-            </DialogHeader>
-            <div className="grid gap-4 py-2">
-              <div className="grid gap-2">
-                <Label htmlFor="name">账号名称</Label>
-                <Input
-                  id="name"
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="例如：主账号"
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="username">用户名</Label>
-                <Input
-                  id="username"
-                  value={form.username}
-                  onChange={(e) =>
-                    setForm({ ...form, username: e.target.value })
-                  }
-                  placeholder="手机号/邮箱"
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="password">密码</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  value={form.password}
-                  onChange={(e) =>
-                    setForm({ ...form, password: e.target.value })
-                  }
-                  placeholder="登录密码"
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setAddOpen(false)}>
-                取消
+      <div className="xbot-table-section">
+        <div className="xbot-toolbar-group">
+          <Dialog open={addOpen} onOpenChange={setAddOpen}>
+            <DialogTrigger asChild>
+              <Button size="sm">
+                <Plus className="size-4" /> 添加账号
               </Button>
-              <LoadingButton
-                onClick={handleAdd}
-                loading={createMutation.isPending}
-              >
-                确认添加
-              </LoadingButton>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>添加影刀账号</DialogTitle>
+              </DialogHeader>
+              <div className="grid gap-4 py-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="name">账号名称</Label>
+                  <Input
+                    id="name"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    placeholder="例如：主账号"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="username">用户名</Label>
+                  <Input
+                    id="username"
+                    value={form.username}
+                    onChange={(e) =>
+                      setForm({ ...form, username: e.target.value })
+                    }
+                    placeholder="手机号/邮箱"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="password">密码</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    value={form.password}
+                    onChange={(e) =>
+                      setForm({ ...form, password: e.target.value })
+                    }
+                    placeholder="登录密码"
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setAddOpen(false)}>
+                  取消
+                </Button>
+                <LoadingButton
+                  onClick={handleAdd}
+                  loading={createMutation.isPending}
+                >
+                  确认添加
+                </LoadingButton>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            queryClient.invalidateQueries({ queryKey: ["yd-accounts"] })
-          }
-        >
-          <RefreshCw className="size-4" /> 刷新
-        </Button>
-      </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              queryClient.invalidateQueries({ queryKey: ["yd-accounts"] })
+            }
+          >
+            <RefreshCw className="size-4" /> 刷新
+          </Button>
+        </div>
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>账号名称</TableHead>
-            <TableHead>用户名</TableHead>
-            <TableHead>状态</TableHead>
-            <TableHead>最后登录</TableHead>
-            <TableHead className="w-20">操作</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {accounts?.map((a) => (
-            <TableRow key={a.id}>
-              <TableCell className="font-medium">
-                {a.name || a.username}
-                {a.is_default && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Star className="ml-1.5 inline size-3.5 fill-primary text-primary" />
-                    </TooltipTrigger>
-                    <TooltipContent>默认账号</TooltipContent>
-                  </Tooltip>
-                )}
-              </TableCell>
-              <TableCell>{a.username}</TableCell>
-              <TableCell>{statusBadge(a.status)}</TableCell>
-              <TableCell className="text-muted-foreground">
-                {a.last_login || "-"}
-              </TableCell>
-              <TableCell>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="size-8">
-                      ···
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {a.status !== "online" ? (
-                      <DropdownMenuItem
-                        onClick={() => connectMutation.mutate(a.id)}
-                      >
-                        <Link className="size-4" /> 连接
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem
-                        onClick={() => disconnectMutation.mutate(a.id)}
-                      >
-                        <Unlink className="size-4" /> 断开
-                      </DropdownMenuItem>
-                    )}
-                    {!a.is_default && (
-                      <DropdownMenuItem
-                        onClick={() => setDefaultMutation.mutate(a.id)}
-                      >
-                        <Star className="size-4" /> 设为默认
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                      className="text-destructive"
-                      onClick={() => setDeleteTarget(a)}
-                    >
-                      <Trash2 className="size-4" /> 删除
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </TableCell>
-            </TableRow>
-          ))}
-          {(!accounts || accounts.length === 0) && (
+        <Table>
+          <TableHeader>
             <TableRow>
-              <TableCell
-                colSpan={5}
-                className="text-center text-muted-foreground"
-              >
-                暂无账号，点击"添加账号"开始
-              </TableCell>
+              <TableHead>账号名称</TableHead>
+              <TableHead>用户名</TableHead>
+              <TableHead>状态</TableHead>
+              <TableHead>最后登录</TableHead>
+              <TableHead className="w-20">操作</TableHead>
             </TableRow>
-          )}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {accounts?.map((a) => (
+              <TableRow key={a.id}>
+                <TableCell className="font-medium">
+                  {a.name || a.username}
+                  {a.is_default && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Star className="ml-1.5 inline size-3.5 fill-primary text-primary" />
+                      </TooltipTrigger>
+                      <TooltipContent>默认账号</TooltipContent>
+                    </Tooltip>
+                  )}
+                </TableCell>
+                <TableCell>{a.username}</TableCell>
+                <TableCell>{statusBadge(a.status)}</TableCell>
+                <TableCell className="text-muted-foreground">
+                  {a.last_login || "-"}
+                </TableCell>
+                <TableCell>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" className="size-8">
+                        <MoreHorizontal className="size-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {a.status !== "online" ? (
+                        <DropdownMenuItem
+                          onClick={() => connectMutation.mutate(a.id)}
+                        >
+                          <Link className="size-4" /> 连接
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem
+                          onClick={() => disconnectMutation.mutate(a.id)}
+                        >
+                          <Unlink className="size-4" /> 断开
+                        </DropdownMenuItem>
+                      )}
+                      {!a.is_default && (
+                        <DropdownMenuItem
+                          onClick={() => setDefaultMutation.mutate(a.id)}
+                        >
+                          <Star className="size-4" /> 设为默认
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem
+                        className="text-destructive"
+                        onClick={() => setDeleteTarget(a)}
+                      >
+                        <Trash2 className="size-4" /> 删除
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
+              </TableRow>
+            ))}
+            {(!accounts || accounts.length === 0) && (
+              <TableRow>
+                <TableCell
+                  colSpan={5}
+                  className="h-24 text-center text-muted-foreground"
+                >
+                  暂无账号，点击"添加账号"开始
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
 
       <AlertDialog
         open={!!deleteTarget}

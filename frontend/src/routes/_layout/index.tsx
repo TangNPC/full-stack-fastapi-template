@@ -110,10 +110,10 @@ function Dashboard() {
   ].filter(Boolean) as Array<{ title: string; to: string }>
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">首页概览</h1>
-        <p className="text-muted-foreground">
+    <div className="xbot-page">
+      <div className="xbot-page-header">
+        <h1 className="xbot-page-title">首页概览</h1>
+        <p className="xbot-page-description">
           你好，{currentUser?.username || currentUser?.email}
           。这里汇总今日执行、终端接入和常用入口。
         </p>

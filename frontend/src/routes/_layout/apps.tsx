@@ -348,14 +348,14 @@ function Apps() {
       : ""
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="xbot-page">
       {/* 标题栏 */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">应用管理</h1>
-          <p className="text-muted-foreground">管理 ShadowBot 机器人应用</p>
+      <div className="xbot-page-header-row">
+        <div className="xbot-page-header">
+          <h1 className="xbot-page-title">应用管理</h1>
+          <p className="xbot-page-description">管理 ShadowBot 机器人应用</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="xbot-page-actions">
           <Button
             variant="outline"
             size="sm"
@@ -367,7 +367,7 @@ function Apps() {
               setImportShareOpen(true)
             }}
           >
-            <FolderSync className="mr-2 h-4 w-4" />
+            <FolderSync className="h-4 w-4" />
             导入分享应用
           </Button>
           <Button
@@ -382,7 +382,7 @@ function Apps() {
               setUploadOpen(true)
             }}
           >
-            <Package className="mr-2 h-4 w-4" />
+            <Package className="h-4 w-4" />
             上传应用包
           </Button>
           <Button
@@ -396,331 +396,344 @@ function Apps() {
               setBatchMigrateOpen(true)
             }}
           >
-            <ArrowLeftRight className="mr-2 h-4 w-4" />
+            <ArrowLeftRight className="h-4 w-4" />
             批量迁移
           </Button>
         </div>
       </div>
 
-      {/* Tab + YDAccount 选择 */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2 flex-wrap">
-          <Tabs value={activeTab} onValueChange={handleTabChange}>
-            <TabsList>
-              <TabsTrigger value="my">我的应用</TabsTrigger>
-              <TabsTrigger value="shared">已获应用</TabsTrigger>
-              <TabsTrigger value="trash">回收站</TabsTrigger>
-            </TabsList>
-          </Tabs>
+      <div className="xbot-table-section">
+        {/* Tab + YDAccount 选择 */}
+        <div className="xbot-table-toolbar">
+          <div className="xbot-toolbar-group">
+            <Tabs value={activeTab} onValueChange={handleTabChange}>
+              <TabsList>
+                <TabsTrigger value="my">我的应用</TabsTrigger>
+                <TabsTrigger value="shared">已获应用</TabsTrigger>
+                <TabsTrigger value="trash">回收站</TabsTrigger>
+              </TabsList>
+            </Tabs>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 gap-1 max-w-[200px]"
-              >
-                <User className="h-4 w-4 shrink-0" />
-                {selectedYdAccount ? (
-                  <span className="truncate">
-                    {selectedYdAccount.name} ({selectedYdAccount.username})
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground truncate">
-                    选择影刀用户
-                  </span>
-                )}
-                <ChevronDown className="h-3 w-3 ml-1 shrink-0" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              <DropdownMenuLabel>切换影刀用户</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={handleClearYdAccount}
-                className={!selectedYdAccount ? "bg-accent" : ""}
-              >
-                全部用户
-              </DropdownMenuItem>
-              {ydAccounts.map((yd) => (
-                <DropdownMenuItem
-                  key={yd.id}
-                  onClick={() => handleSelectYdAccount(yd)}
-                  className={selectedYdAccount?.id === yd.id ? "bg-accent" : ""}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 gap-1 max-w-[200px]"
                 >
-                  <User className="mr-2 h-4 w-4" />
-                  {yd.name} ({yd.username})
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={!selectedYdAccount || isLoading}
-          >
-            <RefreshCw
-              className={`mr-2 h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
-            />
-            刷新应用
-          </Button>
-          <form
-            autoComplete="off"
-            onSubmit={(e) => e.preventDefault()}
-            className="relative flex-1 sm:w-64 sm:flex-none"
-          >
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              name="search-apps"
-              placeholder="搜索应用名称或 ID..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
-              autoComplete="off"
-            />
-          </form>
-        </div>
-      </div>
-
-      {/* 应用表格 */}
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead className="w-10">
-              <Checkbox
-                checked={selectedApps.length === apps.length && apps.length > 0}
-                onCheckedChange={handleSelectAll}
-              />
-            </TableHead>
-            <TableHead>应用</TableHead>
-            <TableHead className="hidden md:table-cell">uuid</TableHead>
-            <TableHead className="hidden sm:table-cell">版本</TableHead>
-            <TableHead>状态</TableHead>
-            <TableHead className="hidden lg:table-cell">更新时间</TableHead>
-            <TableHead className="w-20">操作</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {isLoading ? (
-            <TableRow>
-              <TableCell colSpan={7} className="h-24 text-center">
-                <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
-              </TableCell>
-            </TableRow>
-          ) : emptyMessage ? (
-            <TableRow>
-              <TableCell
-                colSpan={7}
-                className="h-24 text-center text-muted-foreground"
-              >
-                {emptyMessage}
-              </TableCell>
-            </TableRow>
-          ) : (
-            apps.map((app) => (
-              <TableRow
-                key={app.app_id}
-                data-state={
-                  selectedApps.includes(app.app_id) ? "selected" : undefined
-                }
-              >
-                <TableCell>
-                  <Checkbox
-                    checked={selectedApps.includes(app.app_id)}
-                    onCheckedChange={(checked) =>
-                      handleSelectOne(app.app_id, checked as boolean)
-                    }
-                  />
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    {app.icon ? (
-                      <img
-                        src={app.icon}
-                        alt={`${app.name} icon`}
-                        className="h-7 w-7 rounded object-contain bg-muted shrink-0"
-                      />
-                    ) : (
-                      <div className="h-7 w-7 rounded bg-muted flex items-center justify-center text-xs font-medium text-muted-foreground shrink-0">
-                        {app.name?.charAt(0) || "?"}
-                      </div>
-                    )}
-                    <span className="truncate">{app.name}</span>
-                  </div>
-                </TableCell>
-                <TableCell className="hidden md:table-cell font-mono text-xs text-muted-foreground">
-                  {app.app_id}
-                </TableCell>
-                <TableCell className="hidden sm:table-cell">
-                  <Badge variant="outline" className="text-xs">
-                    v{app.current_version}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  {app.version_status === "p" ? (
-                    <Badge variant="default" className="text-xs">
-                      发布
-                    </Badge>
+                  <User className="h-4 w-4 shrink-0" />
+                  {selectedYdAccount ? (
+                    <span className="truncate">
+                      {selectedYdAccount.name} ({selectedYdAccount.username})
+                    </span>
                   ) : (
-                    <Badge variant="secondary" className="text-xs">
-                      本地
-                    </Badge>
+                    <span className="text-muted-foreground truncate">
+                      选择影刀用户
+                    </span>
                   )}
-                </TableCell>
-                <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
-                  {app.update_time || "-"}
-                </TableCell>
-                <TableCell>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-7 w-7">
-                        <MoreHorizontal className="h-3.5 w-3.5" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setMigratingApp(app)
-                          setMigrateAppName(app.name)
-                          setTargetYdAccount(null)
-                          setMigrateDialogOpen(true)
-                        }}
-                      >
-                        <ArrowLeftRight className="mr-2 h-4 w-4" />
-                        迁移
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <ChevronDown className="h-3 w-3 ml-1 shrink-0" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuLabel>切换影刀用户</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={handleClearYdAccount}
+                  className={!selectedYdAccount ? "bg-accent" : ""}
+                >
+                  全部用户
+                </DropdownMenuItem>
+                {ydAccounts.map((yd) => (
+                  <DropdownMenuItem
+                    key={yd.id}
+                    onClick={() => handleSelectYdAccount(yd)}
+                    className={
+                      selectedYdAccount?.id === yd.id ? "bg-accent" : ""
+                    }
+                  >
+                    <User className="h-4 w-4" />
+                    {yd.name} ({yd.username})
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+          <div className="xbot-toolbar-group">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={!selectedYdAccount || isLoading}
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
+              />
+              刷新应用
+            </Button>
+            <form
+              autoComplete="off"
+              onSubmit={(e) => e.preventDefault()}
+              className="relative flex-1 sm:w-64 sm:flex-none"
+            >
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                name="search-apps"
+                placeholder="搜索应用名称或 ID..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9"
+                autoComplete="off"
+              />
+            </form>
+          </div>
+        </div>
+
+        {/* 应用表格 */}
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="w-10">
+                <Checkbox
+                  checked={
+                    selectedApps.length === apps.length && apps.length > 0
+                  }
+                  onCheckedChange={handleSelectAll}
+                />
+              </TableHead>
+              <TableHead>应用</TableHead>
+              <TableHead className="hidden md:table-cell">uuid</TableHead>
+              <TableHead className="hidden sm:table-cell">版本</TableHead>
+              <TableHead>状态</TableHead>
+              <TableHead className="hidden lg:table-cell">更新时间</TableHead>
+              <TableHead className="w-20">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {isLoading ? (
+              <TableRow>
+                <TableCell colSpan={7} className="h-24 text-center">
+                  <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
                 </TableCell>
               </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
+            ) : emptyMessage ? (
+              <TableRow>
+                <TableCell
+                  colSpan={7}
+                  className="h-24 text-center text-muted-foreground"
+                >
+                  {emptyMessage}
+                </TableCell>
+              </TableRow>
+            ) : (
+              apps.map((app) => (
+                <TableRow
+                  key={app.app_id}
+                  data-state={
+                    selectedApps.includes(app.app_id) ? "selected" : undefined
+                  }
+                >
+                  <TableCell>
+                    <Checkbox
+                      checked={selectedApps.includes(app.app_id)}
+                      onCheckedChange={(checked) =>
+                        handleSelectOne(app.app_id, checked as boolean)
+                      }
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      {app.icon ? (
+                        <img
+                          src={app.icon}
+                          alt={`${app.name} icon`}
+                          className="h-7 w-7 rounded object-contain bg-muted shrink-0"
+                        />
+                      ) : (
+                        <div className="h-7 w-7 rounded bg-muted flex items-center justify-center text-xs font-medium text-muted-foreground shrink-0">
+                          {app.name?.charAt(0) || "?"}
+                        </div>
+                      )}
+                      <span className="truncate">{app.name}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell font-mono text-xs text-muted-foreground">
+                    {app.app_id}
+                  </TableCell>
+                  <TableCell className="hidden sm:table-cell">
+                    <Badge variant="outline" className="text-xs">
+                      v{app.current_version}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    {app.version_status === "p" ? (
+                      <Badge variant="default" className="text-xs">
+                        发布
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary" className="text-xs">
+                        本地
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
+                    {app.update_time || "-"}
+                  </TableCell>
+                  <TableCell>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="h-7 w-7">
+                          <MoreHorizontal className="h-3.5 w-3.5" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setMigratingApp(app)
+                            setMigrateAppName(app.name)
+                            setTargetYdAccount(null)
+                            setMigrateDialogOpen(true)
+                          }}
+                        >
+                          <ArrowLeftRight className="h-4 w-4" />
+                          迁移
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
 
-      {/* 分页 */}
-      {selectedYdAccount && totalCount > 0 ? (
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 border-t">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-            <div className="text-sm text-muted-foreground">
-              {selectedYdAccount.name} 共有{" "}
-              <span className="font-medium text-foreground">{totalCount}</span>{" "}
-              个{tabTitle}
-            </div>
-            <div className="flex items-center gap-x-2">
-              <p className="text-sm text-muted-foreground">每页</p>
-              <Select
-                value={`${pageSize}`}
-                onValueChange={(v) => {
-                  setPageSize(Number(v))
-                  setCurrentPage(1)
-                  setFetchTrigger((p) => p + 1)
-                }}
-              >
-                <SelectTrigger className="h-8 w-[70px]">
-                  <SelectValue placeholder={pageSize} />
-                </SelectTrigger>
-                <SelectContent side="top">
-                  {[10, 20, 30, 50, 100].map((n) => (
-                    <SelectItem key={n} value={`${n}`}>
-                      {n}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {selectedApps.length > 0 && (
+        {/* 分页 */}
+        {selectedYdAccount && totalCount > 0 ? (
+          <div className="flex flex-col items-start justify-between gap-4 rounded-lg border p-4 sm:flex-row sm:items-center">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
               <div className="text-sm text-muted-foreground">
+                {selectedYdAccount.name} 共有{" "}
+                <span className="font-medium text-foreground">
+                  {totalCount}
+                </span>{" "}
+                个{tabTitle}
+              </div>
+              <div className="flex items-center gap-x-2">
+                <p className="text-sm text-muted-foreground">每页</p>
+                <Select
+                  value={`${pageSize}`}
+                  onValueChange={(v) => {
+                    setPageSize(Number(v))
+                    setCurrentPage(1)
+                    setFetchTrigger((p) => p + 1)
+                  }}
+                >
+                  <SelectTrigger className="h-8 w-[70px]">
+                    <SelectValue placeholder={pageSize} />
+                  </SelectTrigger>
+                  <SelectContent side="top">
+                    {[10, 20, 30, 50, 100].map((n) => (
+                      <SelectItem key={n} value={`${n}`}>
+                        {n}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {selectedApps.length > 0 && (
+                <div className="text-sm text-muted-foreground">
+                  已选{" "}
+                  <span className="font-medium text-foreground">
+                    {selectedApps.length}
+                  </span>{" "}
+                  项
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-x-6">
+              <div className="flex items-center gap-x-1 text-sm text-muted-foreground">
+                <span>第</span>
+                <span className="font-medium text-foreground">
+                  {currentPage}
+                </span>
+                <span>页，共</span>
+                <span className="font-medium text-foreground">
+                  {totalPages}
+                </span>
+                <span>页</span>
+              </div>
+
+              <div className="flex items-center gap-x-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-8 p-0"
+                  onClick={() => {
+                    setCurrentPage(1)
+                    setFetchTrigger((p) => p + 1)
+                  }}
+                  disabled={currentPage <= 1 || isLoading}
+                >
+                  <span className="sr-only">第一页</span>
+                  <ChevronsLeft className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-8 p-0"
+                  onClick={() => {
+                    setCurrentPage((p) => p - 1)
+                    setFetchTrigger((p) => p + 1)
+                  }}
+                  disabled={currentPage <= 1 || isLoading}
+                >
+                  <span className="sr-only">上一页</span>
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-8 p-0"
+                  onClick={() => {
+                    setCurrentPage((p) => p + 1)
+                    setFetchTrigger((p) => p + 1)
+                  }}
+                  disabled={currentPage >= totalPages || isLoading}
+                >
+                  <span className="sr-only">下一页</span>
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-8 p-0"
+                  onClick={() => {
+                    setCurrentPage(totalPages)
+                    setFetchTrigger((p) => p + 1)
+                  }}
+                  disabled={currentPage >= totalPages || isLoading}
+                >
+                  <span className="sr-only">最后一页</span>
+                  <ChevronsRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between rounded-lg border p-4 text-sm text-muted-foreground">
+            <span>{!selectedYdAccount ? "请选择影刀用户" : emptyMessage}</span>
+            {selectedApps.length > 0 && (
+              <span>
                 已选{" "}
                 <span className="font-medium text-foreground">
                   {selectedApps.length}
                 </span>{" "}
                 项
-              </div>
+              </span>
             )}
           </div>
-
-          <div className="flex items-center gap-x-6">
-            <div className="flex items-center gap-x-1 text-sm text-muted-foreground">
-              <span>Page</span>
-              <span className="font-medium text-foreground">{currentPage}</span>
-              <span>of</span>
-              <span className="font-medium text-foreground">{totalPages}</span>
-            </div>
-
-            <div className="flex items-center gap-x-1">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 w-8 p-0"
-                onClick={() => {
-                  setCurrentPage(1)
-                  setFetchTrigger((p) => p + 1)
-                }}
-                disabled={currentPage <= 1 || isLoading}
-              >
-                <span className="sr-only">第一页</span>
-                <ChevronsLeft className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 w-8 p-0"
-                onClick={() => {
-                  setCurrentPage((p) => p - 1)
-                  setFetchTrigger((p) => p + 1)
-                }}
-                disabled={currentPage <= 1 || isLoading}
-              >
-                <span className="sr-only">上一页</span>
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 w-8 p-0"
-                onClick={() => {
-                  setCurrentPage((p) => p + 1)
-                  setFetchTrigger((p) => p + 1)
-                }}
-                disabled={currentPage >= totalPages || isLoading}
-              >
-                <span className="sr-only">下一页</span>
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 w-8 p-0"
-                onClick={() => {
-                  setCurrentPage(totalPages)
-                  setFetchTrigger((p) => p + 1)
-                }}
-                disabled={currentPage >= totalPages || isLoading}
-              >
-                <span className="sr-only">最后一页</span>
-                <ChevronsRight className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="flex items-center justify-between p-4 border-t text-sm text-muted-foreground">
-          <span>{!selectedYdAccount ? "请选择影刀用户" : emptyMessage}</span>
-          {selectedApps.length > 0 && (
-            <span>
-              已选{" "}
-              <span className="font-medium text-foreground">
-                {selectedApps.length}
-              </span>{" "}
-              项
-            </span>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
       {/* 迁移弹窗 */}
       <Dialog open={migrateDialogOpen} onOpenChange={setMigrateDialogOpen}>

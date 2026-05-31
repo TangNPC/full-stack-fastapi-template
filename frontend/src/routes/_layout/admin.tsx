@@ -49,11 +49,11 @@ function UsersTable() {
 
 function Admin() {
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">用户管理</h1>
-          <p className="text-muted-foreground">管理用户账号与权限</p>
+    <div className="xbot-page">
+      <div className="xbot-page-header-row">
+        <div className="xbot-page-header">
+          <h1 className="xbot-page-title">用户管理</h1>
+          <p className="xbot-page-description">管理用户账号与权限</p>
         </div>
         <AddUser />
       </div>

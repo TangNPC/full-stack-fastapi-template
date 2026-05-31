@@ -410,8 +410,8 @@ function ScreenshotPreviewDialog({
         className="fixed! inset-2! top-2! left-2! right-2! bottom-2! flex! h-auto! w-auto! max-h-none! max-w-none! translate-x-0! translate-y-0! items-center! justify-center! overflow-hidden border bg-background p-0 sm:inset-4! sm:top-4! sm:left-4! sm:right-4! sm:bottom-4!"
       >
         {isLoading ? (
-          <div className="flex h-full w-full items-center justify-center bg-muted text-sm text-muted-foreground">
-            <Loader2 className="mr-2 size-4 animate-spin" />
+          <div className="flex h-full w-full items-center justify-center gap-2 bg-muted text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" />
             正在请求终端截图...
           </div>
         ) : imageSrc ? (
@@ -939,7 +939,7 @@ function DispatchDialog({
                   align="start"
                 >
                   <div className="flex items-center border-b px-3">
-                    <Search className="mr-2 size-4 shrink-0 opacity-50" />
+                    <Search className="size-4 shrink-0 opacity-50" />
                     <input
                       className="flex h-9 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
                       placeholder="搜索应用..."
@@ -1759,15 +1759,15 @@ function Remote() {
   }, [activeTab, handleRequestScreenshot, terminalList])
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">远程终端</h1>
-        <p className="text-muted-foreground">当前在线终端数：{onlineCount}</p>
+    <div className="xbot-page">
+      <div className="xbot-page-header">
+        <h1 className="xbot-page-title">远程终端</h1>
+        <p className="xbot-page-description">当前在线终端数：{onlineCount}</p>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2 flex-wrap">
+        <div className="xbot-table-toolbar">
+          <div className="xbot-toolbar-group">
             <TabsList>
               <TabsTrigger value="terminals">终端列表</TabsTrigger>
               <TabsTrigger value="monitor">监控预览</TabsTrigger>
@@ -1775,7 +1775,7 @@ function Remote() {
             </TabsList>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="xbot-toolbar-group">
             {activeTab === "history" && (
               <div className="relative w-full sm:w-80">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -1980,7 +1980,7 @@ function Remote() {
                 <TableRow>
                   <TableCell
                     colSpan={7}
-                    className="text-center text-muted-foreground"
+                    className="h-24 text-center text-muted-foreground"
                   >
                     暂无在线终端
                   </TableCell>
@@ -2030,8 +2030,8 @@ function Remote() {
                     >
                       <div className="relative aspect-video overflow-hidden bg-muted">
                         {preview.loading ? (
-                          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                            <Loader2 className="mr-2 size-4 animate-spin" />
+                          <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
+                            <Loader2 className="size-4 animate-spin" />
                             正在刷新截图...
                           </div>
                         ) : preview.imageSrc ? (
@@ -2083,7 +2083,7 @@ function Remote() {
         </TabsContent>
 
         <TabsContent value="history">
-          <div className="space-y-4">
+          <div className="xbot-table-section">
             {executionsLoading ? (
               <div className="rounded-lg border py-10 text-center text-sm text-muted-foreground">
                 正在加载运行记录...

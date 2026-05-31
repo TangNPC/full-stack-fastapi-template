@@ -302,11 +302,11 @@ function Roles() {
   })
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">角色管理</h1>
-          <p className="text-muted-foreground">
+    <div className="xbot-page">
+      <div className="xbot-page-header-row">
+        <div className="xbot-page-header">
+          <h1 className="xbot-page-title">角色管理</h1>
+          <p className="xbot-page-description">
             管理角色权限与用户分配 · {roles?.length || 0} 个角色
           </p>
         </div>

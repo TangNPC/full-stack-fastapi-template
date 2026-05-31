@@ -200,10 +200,10 @@ function SystemSettings() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">系统设置</h1>
-        <p className="text-muted-foreground">系统配置与全局参数管理</p>
+    <div className="xbot-page">
+      <div className="xbot-page-header">
+        <h1 className="xbot-page-title">系统设置</h1>
+        <p className="xbot-page-description">系统配置与全局参数管理</p>
       </div>
 
       <Card>

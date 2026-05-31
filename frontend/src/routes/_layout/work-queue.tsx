@@ -7,6 +7,7 @@ import {
   Inbox,
   Layers,
   ListOrdered,
+  MoreHorizontal,
   Pause,
   PauseCircle,
   Pencil,
@@ -673,10 +674,10 @@ function WorkQueue() {
     queues?.reduce((s, q) => s + (q.failed_items || 0), 0) || 0
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">工作队列</h1>
-        <p className="text-muted-foreground">
+    <div className="xbot-page">
+      <div className="xbot-page-header">
+        <h1 className="xbot-page-title">工作队列</h1>
+        <p className="xbot-page-description">
           查看与管理任务执行队列 · {queues?.length || 0} 个队列
         </p>
       </div>
@@ -758,12 +759,12 @@ function WorkQueue() {
       </div>
 
       <Tabs defaultValue="items">
-        <div className="flex items-center justify-between">
+        <div className="xbot-table-toolbar">
           <TabsList>
             <TabsTrigger value="items">队列项</TabsTrigger>
             <TabsTrigger value="queues">队列</TabsTrigger>
           </TabsList>
-          <div className="flex gap-2">
+          <div className="xbot-toolbar-group">
             <Button variant="outline" size="sm" onClick={refreshQueueData}>
               <RefreshCw className="size-4" /> 刷新
             </Button>
@@ -789,276 +790,290 @@ function WorkQueue() {
           </div>
         </div>
 
-        <TabsContent value="items" className="mt-4">
-          <div className="flex gap-2 mb-4">
-            <Select value={queueFilter} onValueChange={setQueueFilter}>
-              <SelectTrigger className="w-40">
-                <SelectValue placeholder="全部队列" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="_all">全部队列</SelectItem>
-                {queues?.map((q) => (
-                  <SelectItem key={q.id} value={String(q.id)}>
-                    {q.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-32">
-                <SelectValue placeholder="全部状态" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="_all">全部状态</SelectItem>
-                <SelectItem value="queued">排队中</SelectItem>
-                <SelectItem value="processing">处理中</SelectItem>
-                <SelectItem value="processed">已完成</SelectItem>
-                <SelectItem value="exception">异常</SelectItem>
-                <SelectItem value="onhold">挂起</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+        <TabsContent value="items">
+          <div className="xbot-table-section">
+            <div className="xbot-toolbar-group">
+              <Select value={queueFilter} onValueChange={setQueueFilter}>
+                <SelectTrigger className="w-40">
+                  <SelectValue placeholder="全部队列" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_all">全部队列</SelectItem>
+                  {queues?.map((q) => (
+                    <SelectItem key={q.id} value={String(q.id)}>
+                      {q.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-32">
+                  <SelectValue placeholder="全部状态" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="_all">全部状态</SelectItem>
+                  <SelectItem value="queued">排队中</SelectItem>
+                  <SelectItem value="processing">处理中</SelectItem>
+                  <SelectItem value="processed">已完成</SelectItem>
+                  <SelectItem value="exception">异常</SelectItem>
+                  <SelectItem value="onhold">挂起</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>名称</TableHead>
-                <TableHead>队列</TableHead>
-                <TableHead>状态</TableHead>
-                <TableHead>优先级</TableHead>
-                <TableHead>处理者</TableHead>
-                <TableHead>重试</TableHead>
-                <TableHead className="w-20">操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items?.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell className="font-medium">{item.name}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {queueNameMap.get(item.queue_id) ||
-                      `队列 #${item.queue_id}`}
-                  </TableCell>
-                  <TableCell>{itemStatusBadge(item.status)}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline">{item.priority}</Badge>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground text-sm">
-                    {item.worker_id || "-"}
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {item.retry_count}/{item.max_retry_times ?? "-"}
-                  </TableCell>
-                  <TableCell>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="size-8">
-                          ···
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => setSelectedItem(item)}>
-                          <Eye className="size-4" /> 查看详情
-                        </DropdownMenuItem>
-                        {item.status === "queued" && (
-                          <DropdownMenuItem
-                            onClick={() => itemAction(item.id, "claim")}
-                          >
-                            <Inbox className="size-4" /> 认领
-                          </DropdownMenuItem>
-                        )}
-                        {item.status === "processing" && (
-                          <>
-                            <DropdownMenuItem
-                              onClick={() => itemAction(item.id, "complete")}
-                            >
-                              <CheckCircle className="size-4" /> 标记完成
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => itemAction(item.id, "fail")}
-                            >
-                              <XCircle className="size-4" /> 标记失败
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => itemAction(item.id, "hold")}
-                            >
-                              <PauseCircle className="size-4" /> 挂起
-                            </DropdownMenuItem>
-                          </>
-                        )}
-                        {item.status === "onhold" && (
-                          <DropdownMenuItem
-                            onClick={() => itemAction(item.id, "reenqueue")}
-                          >
-                            <Play className="size-4" /> 重新入队
-                          </DropdownMenuItem>
-                        )}
-                        {item.status === "exception" && (
-                          <DropdownMenuItem
-                            onClick={() => itemAction(item.id, "reenqueue")}
-                          >
-                            <Play className="size-4" /> 重新入队
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem
-                          className="text-destructive"
-                          onClick={() => setDeleteItemTarget(item)}
-                        >
-                          <Trash2 className="size-4" /> 删除
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))}
-              {(!items || items.length === 0) && (
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell
-                    colSpan={7}
-                    className="text-center text-muted-foreground"
-                  >
-                    暂无队列项
-                  </TableCell>
+                  <TableHead>名称</TableHead>
+                  <TableHead>队列</TableHead>
+                  <TableHead>状态</TableHead>
+                  <TableHead>优先级</TableHead>
+                  <TableHead>处理者</TableHead>
+                  <TableHead>重试</TableHead>
+                  <TableHead className="w-20">操作</TableHead>
                 </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TabsContent>
-
-        <TabsContent value="queues" className="mt-4">
-          <div className="mb-4">
-            <Button
-              size="sm"
-              onClick={() => {
-                setEditingQueue(undefined)
-                setQueueFormOpen(true)
-              }}
-            >
-              <Plus className="size-4" /> 新建队列
-            </Button>
-          </div>
-
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>名称</TableHead>
-                <TableHead>状态</TableHead>
-                <TableHead>总数</TableHead>
-                <TableHead>排队/处理/完成/异常</TableHead>
-                <TableHead>策略</TableHead>
-                <TableHead className="w-20">操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {queues?.map((q) => (
-                <TableRow key={q.id}>
-                  <TableCell className="font-medium">{q.name}</TableCell>
-                  <TableCell>
-                    {q.is_paused ? (
-                      <Badge variant="secondary">已暂停</Badge>
-                    ) : (
-                      <Badge variant="default">运行中</Badge>
-                    )}
-                  </TableCell>
-                  <TableCell>{q.total_items || 0}</TableCell>
-                  <TableCell className="text-sm">
-                    <span className="text-muted-foreground">
-                      {q.pending_items || 0}
-                    </span>
-                    {" / "}
-                    <span className="text-foreground">
-                      {q.processing_items || 0}
-                    </span>
-                    {" / "}
-                    <span className="text-foreground">
-                      {q.completed_items || 0}
-                    </span>
-                    {" / "}
-                    <span className="text-foreground">
-                      {q.failed_items || 0}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    重试:{q.max_retry_times} 超时:{q.timeout_seconds}s 并发:
-                    {q.max_concurrent}
-                  </TableCell>
-                  <TableCell>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="size-8">
-                          ···
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          onClick={() => {
-                            setEditingQueue(q)
-                            setQueueFormOpen(true)
-                          }}
-                        >
-                          <Pencil className="size-4" /> 编辑
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            q.is_paused
-                              ? resumeMutation.mutate(q.id)
-                              : pauseMutation.mutate(q.id)
-                          }
-                        >
-                          {q.is_paused ? (
+              </TableHeader>
+              <TableBody>
+                {items?.map((item) => (
+                  <TableRow key={item.id}>
+                    <TableCell className="font-medium">{item.name}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {queueNameMap.get(item.queue_id) ||
+                        `队列 #${item.queue_id}`}
+                    </TableCell>
+                    <TableCell>{itemStatusBadge(item.status)}</TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{item.priority}</Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground text-sm">
+                      {item.worker_id || "-"}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {item.retry_count}/{item.max_retry_times ?? "-"}
+                    </TableCell>
+                    <TableCell>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                          >
+                            <MoreHorizontal className="size-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onClick={() => setSelectedItem(item)}
+                          >
+                            <Eye className="size-4" /> 查看详情
+                          </DropdownMenuItem>
+                          {item.status === "queued" && (
+                            <DropdownMenuItem
+                              onClick={() => itemAction(item.id, "claim")}
+                            >
+                              <Inbox className="size-4" /> 认领
+                            </DropdownMenuItem>
+                          )}
+                          {item.status === "processing" && (
                             <>
-                              <Play className="size-4" /> 恢复
-                            </>
-                          ) : (
-                            <>
-                              <Pause className="size-4" /> 暂停
+                              <DropdownMenuItem
+                                onClick={() => itemAction(item.id, "complete")}
+                              >
+                                <CheckCircle className="size-4" /> 标记完成
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => itemAction(item.id, "fail")}
+                              >
+                                <XCircle className="size-4" /> 标记失败
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => itemAction(item.id, "hold")}
+                              >
+                                <PauseCircle className="size-4" /> 挂起
+                              </DropdownMenuItem>
                             </>
                           )}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => {
-                            setItemQueueId(q.id)
-                            setBatchItemFormOpen(true)
-                          }}
-                        >
-                          <ListOrdered className="size-4" /> 批量添加
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => {
-                            setItemQueueId(q.id)
-                            setItemFormOpen(true)
-                          }}
-                        >
-                          <Plus className="size-4" /> 添加项
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => clearMutation.mutate(q.id)}
-                        >
-                          <Trash className="size-4" /> 清空队列
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          className="text-destructive"
-                          onClick={() => setDeleteTarget(q)}
-                        >
-                          <Trash2 className="size-4" /> 删除
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))}
-              {(!queues || queues.length === 0) && (
+                          {item.status === "onhold" && (
+                            <DropdownMenuItem
+                              onClick={() => itemAction(item.id, "reenqueue")}
+                            >
+                              <Play className="size-4" /> 重新入队
+                            </DropdownMenuItem>
+                          )}
+                          {item.status === "exception" && (
+                            <DropdownMenuItem
+                              onClick={() => itemAction(item.id, "reenqueue")}
+                            >
+                              <Play className="size-4" /> 重新入队
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem
+                            className="text-destructive"
+                            onClick={() => setDeleteItemTarget(item)}
+                          >
+                            <Trash2 className="size-4" /> 删除
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {(!items || items.length === 0) && (
+                  <TableRow>
+                    <TableCell
+                      colSpan={7}
+                      className="h-24 text-center text-muted-foreground"
+                    >
+                      暂无队列项
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="queues">
+          <div className="xbot-table-section">
+            <div className="xbot-toolbar-group">
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEditingQueue(undefined)
+                  setQueueFormOpen(true)
+                }}
+              >
+                <Plus className="size-4" /> 新建队列
+              </Button>
+            </div>
+
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell
-                    colSpan={6}
-                    className="text-center text-muted-foreground"
-                  >
-                    暂无队列，点击"新建队列"开始
-                  </TableCell>
+                  <TableHead>名称</TableHead>
+                  <TableHead>状态</TableHead>
+                  <TableHead>总数</TableHead>
+                  <TableHead>排队/处理/完成/异常</TableHead>
+                  <TableHead>策略</TableHead>
+                  <TableHead className="w-20">操作</TableHead>
                 </TableRow>
-              )}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {queues?.map((q) => (
+                  <TableRow key={q.id}>
+                    <TableCell className="font-medium">{q.name}</TableCell>
+                    <TableCell>
+                      {q.is_paused ? (
+                        <Badge variant="secondary">已暂停</Badge>
+                      ) : (
+                        <Badge variant="default">运行中</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell>{q.total_items || 0}</TableCell>
+                    <TableCell className="text-sm">
+                      <span className="text-muted-foreground">
+                        {q.pending_items || 0}
+                      </span>
+                      {" / "}
+                      <span className="text-foreground">
+                        {q.processing_items || 0}
+                      </span>
+                      {" / "}
+                      <span className="text-foreground">
+                        {q.completed_items || 0}
+                      </span>
+                      {" / "}
+                      <span className="text-foreground">
+                        {q.failed_items || 0}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      重试:{q.max_retry_times} 超时:{q.timeout_seconds}s 并发:
+                      {q.max_concurrent}
+                    </TableCell>
+                    <TableCell>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                          >
+                            <MoreHorizontal className="size-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setEditingQueue(q)
+                              setQueueFormOpen(true)
+                            }}
+                          >
+                            <Pencil className="size-4" /> 编辑
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              q.is_paused
+                                ? resumeMutation.mutate(q.id)
+                                : pauseMutation.mutate(q.id)
+                            }
+                          >
+                            {q.is_paused ? (
+                              <>
+                                <Play className="size-4" /> 恢复
+                              </>
+                            ) : (
+                              <>
+                                <Pause className="size-4" /> 暂停
+                              </>
+                            )}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setItemQueueId(q.id)
+                              setBatchItemFormOpen(true)
+                            }}
+                          >
+                            <ListOrdered className="size-4" /> 批量添加
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setItemQueueId(q.id)
+                              setItemFormOpen(true)
+                            }}
+                          >
+                            <Plus className="size-4" /> 添加项
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => clearMutation.mutate(q.id)}
+                          >
+                            <Trash className="size-4" /> 清空队列
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="text-destructive"
+                            onClick={() => setDeleteTarget(q)}
+                          >
+                            <Trash2 className="size-4" /> 删除
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {(!queues || queues.length === 0) && (
+                  <TableRow>
+                    <TableCell
+                      colSpan={6}
+                      className="h-24 text-center text-muted-foreground"
+                    >
+                      暂无队列，点击"新建队列"开始
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
         </TabsContent>
       </Tabs>
 
