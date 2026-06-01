@@ -116,14 +116,22 @@
   }
   html {
     color-scheme: light;
-    scrollbar-gutter: stable;
+    overflow-y: scroll;
   }
   html.dark {
     color-scheme: dark;
   }
   body {
     @apply bg-background text-foreground;
-    scrollbar-gutter: stable;
+  }
+  body[data-scroll-locked] {
+    margin-right: 0 !important;
+  }
+  body[data-scroll-locked] .right-scroll-bar-position {
+    right: 0 !important;
+  }
+  body[data-scroll-locked] .width-before-scroll-bar {
+    margin-right: 0 !important;
   }
   button,
   [role="button"] {

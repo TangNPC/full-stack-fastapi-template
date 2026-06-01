@@ -59,6 +59,22 @@ MAX_UI_LOG_LINES = 1000
 RELIABLE_MESSAGE_TYPES = {"CMD_RESULT", "LOG_SYNC"}
 MAX_PENDING_MESSAGES = 1000
 PENDING_MESSAGES_LOCK = threading.Lock()
+SHADOWBOT_WAIT_TIMEOUT_ENV = "SHADOWBOT_TASK_WAIT_TIMEOUT_SECONDS"
+
+
+def get_shadowbot_wait_timeout_seconds() -> int | None:
+    raw_value = os.environ.get(SHADOWBOT_WAIT_TIMEOUT_ENV, "").strip()
+    if not raw_value:
+        return None
+    try:
+        timeout_seconds = int(raw_value)
+    except ValueError:
+        debug_log(
+            f"[shadowbot] invalid {SHADOWBOT_WAIT_TIMEOUT_ENV}={raw_value!r}, waiting without timeout",
+            logging.WARNING,
+        )
+        return None
+    return timeout_seconds if timeout_seconds > 0 else None
 
 
 def extract_shadowbot_token():
@@ -903,8 +919,8 @@ def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', 
     if os.path.exists(log_file):
         last_size = os.path.getsize(log_file)
     
-    # 等待任务结束标识
-    max_wait = 600  # 最多等10分钟
+    # 默认持续等待 ShadowBot 自身结束日志；可通过环境变量设置上限。
+    max_wait = get_shadowbot_wait_timeout_seconds()
     check_interval = 0.5
     
     # 标记和收集信息
@@ -944,8 +960,11 @@ def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', 
         except Exception as e:
             debug_log(f"[shadowbot] initial tasklog stat failed: {tlf}: {e}", logging.DEBUG)
 
-    for _ in range(int(max_wait / check_interval)):
+    started_waiting_at = time.monotonic()
+    while True:
         time.sleep(check_interval)
+        if max_wait is not None and time.monotonic() - started_waiting_at >= max_wait:
+            break
 
         # 扫描 .tasklog 文件并同步日志
         if ws_thread and client_id:

@@ -18,6 +18,7 @@ import {
   ToggleRight,
   Trash2,
   Unlink,
+  X,
 } from "lucide-react"
 import {
   startTransition,
@@ -96,6 +97,8 @@ const POLL_INTERVAL = 5000
 const HISTORY_LOG_PAGE_SIZE = 500
 const HISTORY_LOG_REFRESH_INTERVAL = 3000
 const SCREENSHOT_REFRESH_INTERVAL = 15000
+const DISPATCH_APP_SEARCH_HISTORY_KEY = "xbot_dispatch_app_search_history"
+const DISPATCH_APP_SEARCH_HISTORY_LIMIT = 5
 
 function formatDateTime(
   value: string | null | undefined,
@@ -125,6 +128,73 @@ function formatParams(params: Record<string, unknown> | undefined) {
     return JSON.stringify(params)
   } catch {
     return "-"
+  }
+}
+
+function getDispatchAppSearchHistory(clientId: string) {
+  try {
+    const raw = localStorage.getItem(DISPATCH_APP_SEARCH_HISTORY_KEY)
+    const parsed = raw ? JSON.parse(raw) : {}
+    const history = parsed?.[clientId]
+    if (!Array.isArray(history)) return []
+    return history
+      .filter((item): item is string => typeof item === "string" && !!item.trim())
+      .slice(0, DISPATCH_APP_SEARCH_HISTORY_LIMIT)
+  } catch {
+    return []
+  }
+}
+
+function saveDispatchAppSearchHistory(clientId: string, query: string) {
+  const normalizedQuery = query.trim()
+  if (!normalizedQuery) return getDispatchAppSearchHistory(clientId)
+
+  try {
+    const raw = localStorage.getItem(DISPATCH_APP_SEARCH_HISTORY_KEY)
+    const parsed = raw ? JSON.parse(raw) : {}
+    const current = Array.isArray(parsed?.[clientId])
+      ? (parsed[clientId] as string[])
+      : []
+    const next = [
+      normalizedQuery,
+      ...current.filter(
+        (item) =>
+          typeof item === "string" &&
+          item.trim().toLowerCase() !== normalizedQuery.toLowerCase(),
+      ),
+    ].slice(0, DISPATCH_APP_SEARCH_HISTORY_LIMIT)
+
+    localStorage.setItem(
+      DISPATCH_APP_SEARCH_HISTORY_KEY,
+      JSON.stringify({ ...parsed, [clientId]: next }),
+    )
+    return next
+  } catch {
+    return [normalizedQuery]
+  }
+}
+
+function deleteDispatchAppSearchHistoryItem(clientId: string, query: string) {
+  const normalizedQuery = query.trim().toLowerCase()
+  try {
+    const raw = localStorage.getItem(DISPATCH_APP_SEARCH_HISTORY_KEY)
+    const parsed = raw ? JSON.parse(raw) : {}
+    const current = Array.isArray(parsed?.[clientId])
+      ? (parsed[clientId] as string[])
+      : []
+    const next = current.filter(
+      (item) =>
+        typeof item === "string" &&
+        item.trim().toLowerCase() !== normalizedQuery,
+    )
+
+    localStorage.setItem(
+      DISPATCH_APP_SEARCH_HISTORY_KEY,
+      JSON.stringify({ ...parsed, [clientId]: next }),
+    )
+    return next.slice(0, DISPATCH_APP_SEARCH_HISTORY_LIMIT)
+  } catch {
+    return []
   }
 }
 
@@ -197,6 +267,28 @@ function getTerminalDisplayName(terminal: any) {
     terminal.hostname ||
     terminal.clientId ||
     terminal.id
+  )
+}
+
+function isTerminalRunning(terminal: any) {
+  return (
+    terminal.engineStatus?.status === "running" ||
+    (terminal.lastLogTime && Date.now() / 1000 - terminal.lastLogTime < 10)
+  )
+}
+
+function getTerminalStatusBadgeClassName(isRunning: boolean) {
+  return isRunning
+    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+    : "border-border bg-secondary text-secondary-foreground"
+}
+
+function getTerminalStatusOverlayBadgeClassName(isRunning: boolean) {
+  return cn(
+    "border-border bg-background/80 text-xs backdrop-blur-sm",
+    isRunning
+      ? "text-emerald-700 dark:text-emerald-300"
+      : "text-muted-foreground",
   )
 }
 
@@ -409,6 +501,10 @@ function ScreenshotPreviewDialog({
         showCloseButton={false}
         className="fixed! inset-2! top-2! left-2! right-2! bottom-2! flex! h-auto! w-auto! max-h-none! max-w-none! translate-x-0! translate-y-0! items-center! justify-center! overflow-hidden border bg-background p-0 sm:inset-4! sm:top-4! sm:left-4! sm:right-4! sm:bottom-4!"
       >
+        <DialogHeader className="sr-only">
+          <DialogTitle>{terminalName || "远程终端截图"}</DialogTitle>
+          <DialogDescription>查看远程终端截图预览。</DialogDescription>
+        </DialogHeader>
         {isLoading ? (
           <div className="flex h-full w-full items-center justify-center gap-2 bg-muted text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
@@ -507,6 +603,129 @@ function ScreenshotPreviewDialog({
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function TerminalActionButtons({
+  onDispatch,
+  onScreenshot,
+  onLiveLog,
+  onHistory,
+  onStop,
+  size = "icon",
+  layout = "row",
+}: {
+  onDispatch: () => void
+  onScreenshot: () => void
+  onLiveLog: () => void
+  onHistory: () => void
+  onStop: () => void
+  size?: "icon" | "sm"
+  layout?: "row" | "grid"
+}) {
+  const buttonClassName = size === "icon" ? "size-8" : "h-8 px-2"
+  const iconClassName = "size-3.5"
+  const actionButtonClassName = cn(
+    buttonClassName,
+    layout === "grid" && "w-full",
+  )
+
+  return (
+    <div
+      className={cn(
+        layout === "grid"
+          ? "grid grid-cols-5 gap-1"
+          : "flex flex-nowrap items-center gap-1",
+      )}
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size={size}
+            className={actionButtonClassName}
+            onClick={(event) => {
+              event.stopPropagation()
+              onDispatch()
+            }}
+          >
+            <Send className={iconClassName} />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>下发应用</TooltipContent>
+      </Tooltip>
+
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size={size}
+            className={actionButtonClassName}
+            onClick={(event) => {
+              event.stopPropagation()
+              onScreenshot()
+            }}
+          >
+            <Image className={iconClassName} />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>查看截图</TooltipContent>
+      </Tooltip>
+
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size={size}
+            className={actionButtonClassName}
+            onClick={(event) => {
+              event.stopPropagation()
+              onLiveLog()
+            }}
+          >
+            <FileText className={iconClassName} />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>查看实时日志</TooltipContent>
+      </Tooltip>
+
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size={size}
+            className={actionButtonClassName}
+            onClick={(event) => {
+              event.stopPropagation()
+              onHistory()
+            }}
+          >
+            <Monitor className={iconClassName} />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>筛选该终端记录</TooltipContent>
+      </Tooltip>
+
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size={size}
+            className={cn(
+              actionButtonClassName,
+              "text-destructive",
+            )}
+            onClick={(event) => {
+              event.stopPropagation()
+              onStop()
+            }}
+          >
+            <Square className={iconClassName} />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>停止运行</TooltipContent>
+      </Tooltip>
+    </div>
   )
 }
 
@@ -809,7 +1028,21 @@ function DispatchDialog({
   const [appSearchLoading, setAppSearchLoading] = useState(false)
   const [appSearchOpen, setAppSearchOpen] = useState(false)
   const [appSearchQuery, setAppSearchQuery] = useState("")
+  const [appSearchHistory, setAppSearchHistory] = useState<string[]>([])
+  const [appSearchActiveIndex, setAppSearchActiveIndex] = useState(-1)
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const appSearchInputRef = useRef<HTMLInputElement | null>(null)
+  const appSearchRequestRef = useRef(0)
+  const dispatchClientRef = useRef(clientId)
+  const dispatchTokenRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    dispatchClientRef.current = clientId
+  }, [clientId])
+
+  useEffect(() => {
+    dispatchTokenRef.current = clientToken
+  }, [clientToken])
 
   const dispatchMutation = useMutation({
     mutationFn: (data: DispatchCommandIn) =>
@@ -829,16 +1062,31 @@ function DispatchDialog({
     setClientToken(null)
     setParams("{}")
     setAppSearchQuery("")
+    setAppSearchHistory(getDispatchAppSearchHistory(clientId))
+    setAppSearchActiveIndex(-1)
     setTokenRequesting(true)
+    appSearchRequestRef.current += 1
+    if (searchTimerRef.current) {
+      clearTimeout(searchTimerRef.current)
+      searchTimerRef.current = null
+    }
 
     const requestId = `token-req-${Date.now()}`
     send({ type: "REQUEST_TOKEN", clientId, requestId })
 
     const unsubscribe = onMessage("TOKEN_RESPONSE", (data: any) => {
-      if (data.requestId === requestId || data.clientId === clientId) {
-        if (data.token) setClientToken(data.token)
-        setTokenRequesting(false)
+      if (data.requestId && data.requestId !== requestId) {
+        return
       }
+      if (data.clientId && data.clientId !== clientId) {
+        return
+      }
+      if (!data.requestId && !data.clientId) {
+        return
+      }
+
+      if (data.token) setClientToken(data.token)
+      setTokenRequesting(false)
     })
 
     const timeout = setTimeout(() => {
@@ -848,30 +1096,57 @@ function DispatchDialog({
     return () => {
       unsubscribe()
       clearTimeout(timeout)
+      if (searchTimerRef.current) {
+        clearTimeout(searchTimerRef.current)
+        searchTimerRef.current = null
+      }
     }
   }, [open, clientId, send, onMessage])
 
   const handleAppSearch = useCallback(
     (query: string) => {
-      if (!clientToken) return
-
+      const normalizedQuery = query.trim()
       if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
-      if (!query.trim()) {
+      appSearchRequestRef.current += 1
+
+      if (!clientToken) {
+        setAppSearchLoading(false)
         setAppOptions([])
         return
       }
+
+      if (!normalizedQuery) {
+        setAppSearchLoading(false)
+        setAppOptions([])
+        return
+      }
+
+      const requestId = appSearchRequestRef.current
+      const searchClientId = clientId
+      const searchToken = clientToken
+      setAppOptions([])
 
       searchTimerRef.current = setTimeout(async () => {
         setAppSearchLoading(true)
         try {
           const response = await WinrobotService.getAppsWithToken({
             requestBody: {
-              token: clientToken,
+              token: searchToken,
               page: 1,
               size: 50,
-              name: query,
+              name: normalizedQuery,
             },
           })
+          if (
+            appSearchRequestRef.current !== requestId ||
+            dispatchClientRef.current !== searchClientId ||
+            dispatchTokenRef.current !== searchToken
+          ) {
+            return
+          }
+          setAppSearchHistory(
+            saveDispatchAppSearchHistory(searchClientId, normalizedQuery),
+          )
           setAppOptions(
             response.results.map((app: WinrobotApp) => ({
               value: app.app_id,
@@ -879,19 +1154,93 @@ function DispatchDialog({
             })),
           )
         } catch (error: any) {
+          if (
+            appSearchRequestRef.current !== requestId ||
+            dispatchClientRef.current !== searchClientId ||
+            dispatchTokenRef.current !== searchToken
+          ) {
+            return
+          }
           toast.showErrorToast?.(error?.message || "搜索应用失败")
           setAppOptions([])
         } finally {
-          setAppSearchLoading(false)
+          if (
+            appSearchRequestRef.current === requestId &&
+            dispatchClientRef.current === searchClientId &&
+            dispatchTokenRef.current === searchToken
+          ) {
+            setAppSearchLoading(false)
+          }
         }
       }, 300)
     },
-    [clientToken, toast],
+    [clientId, clientToken, toast],
   )
 
   const selectedLabel = appId
     ? appOptions.find((option) => option.value === appId)?.label || appId
     : ""
+  const showAppSearchHistory =
+    !appSearchLoading && !appSearchQuery.trim() && appSearchHistory.length > 0
+  const appSearchItemCount = showAppSearchHistory
+    ? appSearchHistory.length
+    : appSearchLoading
+      ? 0
+      : appOptions.length
+
+  useEffect(() => {
+    if (!appSearchOpen || appSearchLoading || appSearchItemCount === 0) {
+      setAppSearchActiveIndex(-1)
+      return
+    }
+    setAppSearchActiveIndex(0)
+  }, [
+    appSearchItemCount,
+    appSearchLoading,
+    appSearchOpen,
+    appSearchQuery,
+    showAppSearchHistory,
+  ])
+
+  const handleSelectAppOption = useCallback(
+    (option: { value: string; label: string }) => {
+      setAppId(option.value)
+      setAppSearchQuery("")
+      setAppSearchOpen(false)
+      setAppSearchActiveIndex(-1)
+    },
+    [],
+  )
+
+  const handleSelectSearchHistory = useCallback(
+    (query: string) => {
+      setAppSearchQuery(query)
+      setAppSearchActiveIndex(-1)
+      handleAppSearch(query)
+    },
+    [handleAppSearch],
+  )
+
+  const handleClearAppSearch = useCallback(() => {
+    setAppSearchQuery("")
+    setAppSearchActiveIndex(-1)
+    handleAppSearch("")
+    appSearchInputRef.current?.focus()
+  }, [handleAppSearch])
+
+  const handleDeleteSearchHistory = useCallback(
+    (query: string) => {
+      const next = deleteDispatchAppSearchHistoryItem(clientId, query)
+      setAppSearchHistory(next)
+      setAppSearchActiveIndex((current) => {
+        if (next.length === 0) return -1
+        if (current < 0) return -1
+        return Math.min(current, next.length - 1)
+      })
+      appSearchInputRef.current?.focus()
+    },
+    [clientId],
+  )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -938,17 +1287,83 @@ function DispatchDialog({
                   className="w-(--radix-popover-trigger-width) p-0"
                   align="start"
                 >
-                  <div className="flex items-center border-b px-3">
+                  <div className="flex items-center gap-2 border-b px-3">
                     <Search className="size-4 shrink-0 opacity-50" />
                     <input
+                      ref={appSearchInputRef}
                       className="flex h-9 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
                       placeholder="搜索应用..."
                       value={appSearchQuery}
                       onChange={(e) => {
                         setAppSearchQuery(e.target.value)
+                        setAppSearchActiveIndex(-1)
                         handleAppSearch(e.target.value)
                       }}
+                      onKeyDown={(event) => {
+                        if (event.key === "ArrowDown") {
+                          if (!appSearchOpen) {
+                            setAppSearchOpen(true)
+                          }
+                          if (appSearchItemCount > 0) {
+                            event.preventDefault()
+                            setAppSearchActiveIndex((current) =>
+                              current < 0
+                                ? 0
+                                : (current + 1) % appSearchItemCount,
+                            )
+                          }
+                          return
+                        }
+
+                        if (event.key === "ArrowUp") {
+                          if (appSearchItemCount > 0) {
+                            event.preventDefault()
+                            setAppSearchActiveIndex((current) =>
+                              current < 0
+                                ? appSearchItemCount - 1
+                                : (current - 1 + appSearchItemCount) %
+                                  appSearchItemCount,
+                            )
+                          }
+                          return
+                        }
+
+                        if (event.key === "Enter") {
+                          if (
+                            appSearchActiveIndex >= 0 &&
+                            appSearchActiveIndex < appSearchItemCount
+                          ) {
+                            event.preventDefault()
+                            if (showAppSearchHistory) {
+                              handleSelectSearchHistory(
+                                appSearchHistory[appSearchActiveIndex],
+                              )
+                            } else {
+                              handleSelectAppOption(
+                                appOptions[appSearchActiveIndex],
+                              )
+                            }
+                          }
+                          return
+                        }
+
+                        if (event.key === "Escape") {
+                          setAppSearchOpen(false)
+                          setAppSearchActiveIndex(-1)
+                        }
+                      }}
                     />
+                    {appSearchQuery && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 shrink-0 text-muted-foreground"
+                        onClick={handleClearAppSearch}
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    )}
                   </div>
 
                   <div className="max-h-48 overflow-y-auto">
@@ -956,23 +1371,65 @@ function DispatchDialog({
                       <div className="flex items-center justify-center py-6">
                         <Loader2 className="size-4 animate-spin text-muted-foreground" />
                       </div>
+                    ) : showAppSearchHistory ? (
+                      <div className="py-1">
+                        <div className="px-3 py-1.5 text-xs text-muted-foreground">
+                          最近搜索
+                        </div>
+                        {appSearchHistory.map((query, index) => (
+                          <div
+                            key={query}
+                            className={cn(
+                              "flex items-center gap-1 px-1",
+                              appSearchActiveIndex === index && "bg-accent",
+                            )}
+                            onMouseEnter={() =>
+                              setAppSearchActiveIndex(index)
+                            }
+                          >
+                            <button
+                              type="button"
+                              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-left text-sm"
+                              onClick={() => {
+                                handleSelectSearchHistory(query)
+                              }}
+                            >
+                              <Search className="size-3.5 shrink-0 text-muted-foreground" />
+                              <span className="truncate">{query}</span>
+                            </button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-7 shrink-0 text-muted-foreground"
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                handleDeleteSearchHistory(query)
+                              }}
+                            >
+                              <X className="size-3.5" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
                     ) : appOptions.length === 0 ? (
                       <div className="py-6 text-center text-sm text-muted-foreground">
                         {appSearchQuery ? "未找到匹配应用" : "请输入关键词搜索"}
                       </div>
                     ) : (
-                      appOptions.map((option) => (
+                      appOptions.map((option, index) => (
                         <button
                           key={option.value}
                           type="button"
                           className={cn(
                             "flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent",
-                            appId === option.value && "bg-accent",
+                            (appId === option.value ||
+                              appSearchActiveIndex === index) &&
+                              "bg-accent",
                           )}
+                          onMouseEnter={() => setAppSearchActiveIndex(index)}
                           onClick={() => {
-                            setAppId(option.value)
-                            setAppSearchQuery("")
-                            setAppSearchOpen(false)
+                            handleSelectAppOption(option)
                           }}
                         >
                           <Check
@@ -1306,6 +1763,18 @@ function Remote() {
         return haystack.includes(normalizedHistorySearch)
       })
     : executions
+
+  const openLiveLogForTerminal = useCallback((terminal: any) => {
+    const clientId = terminal.clientId || terminal.id
+    setHistoryExecution(null)
+    setLiveLogClientId(clientId)
+    setLiveLogClientName(terminal.hostname || clientId)
+  }, [])
+
+  const openHistoryForTerminal = useCallback((terminal: any) => {
+    setActiveTab("history")
+    setHistorySearch(terminal.clientId || terminal.id)
+  }, [])
 
   const loadHistoryLogWindow = useCallback(
     async (
@@ -1810,7 +2279,7 @@ function Remote() {
                 <TableHead>系统</TableHead>
                 <TableHead>状态</TableHead>
                 <TableHead>最后心跳</TableHead>
-                <TableHead className={cn("w-28", stickyActionHeadClass)}>
+                <TableHead className={cn("w-44", stickyActionHeadClass)}>
                   操作
                 </TableHead>
               </TableRow>
@@ -1823,9 +2292,7 @@ function Remote() {
                       <span
                         className={cn(
                           "inline-block size-2 shrink-0 rounded-full",
-                          terminal.engineStatus?.status === "running" ||
-                            (terminal.lastLogTime &&
-                              Date.now() / 1000 - terminal.lastLogTime < 10)
+                          isTerminalRunning(terminal)
                             ? "bg-muted-foreground"
                             : "bg-primary",
                         )}
@@ -1852,20 +2319,17 @@ function Remote() {
                   </TableCell>
 
                   <TableCell className="py-2.5">
-                    {(() => {
-                      const isRunning =
-                        terminal.engineStatus?.status === "running" ||
-                        (terminal.lastLogTime &&
-                          Date.now() / 1000 - terminal.lastLogTime < 10)
-                      return (
-                        <Badge
-                          variant={isRunning ? "default" : "secondary"}
-                          className="text-xs"
-                        >
-                          {isRunning ? "运行中" : "空闲"}
-                        </Badge>
-                      )
-                    })()}
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "text-xs",
+                        getTerminalStatusBadgeClassName(
+                          isTerminalRunning(terminal),
+                        ),
+                      )}
+                    >
+                      {isTerminalRunning(terminal) ? "运行中" : "空闲"}
+                    </Badge>
                   </TableCell>
 
                   <TableCell className="py-2.5 text-xs text-muted-foreground">
@@ -1874,104 +2338,18 @@ function Remote() {
                       : "-"}
                   </TableCell>
 
-                  <TableCell className={cn("py-2.5", stickyActionCellClass)}>
-                    <div className="flex gap-1">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-8"
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              setDispatchClient(
-                                terminal.clientId || terminal.id,
-                              )
-                            }}
-                          >
-                            <Send className="size-3.5" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>下发应用</TooltipContent>
-                      </Tooltip>
-
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-8"
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              handleRequestScreenshot(terminal)
-                            }}
-                          >
-                            <Image className="size-3.5" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>查看截图</TooltipContent>
-                      </Tooltip>
-
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-8"
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              setHistoryExecution(null)
-                              setLiveLogClientId(
-                                terminal.clientId || terminal.id,
-                              )
-                              setLiveLogClientName(
-                                terminal.hostname ||
-                                  terminal.clientId ||
-                                  terminal.id,
-                              )
-                            }}
-                          >
-                            <FileText className="size-3.5" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>查看实时日志</TooltipContent>
-                      </Tooltip>
-
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-8"
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              setActiveTab("history")
-                              setHistorySearch(terminal.clientId || terminal.id)
-                            }}
-                          >
-                            <Monitor className="size-3.5" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>筛选该终端记录</TooltipContent>
-                      </Tooltip>
-
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-8 text-destructive"
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              setStopTarget(terminal.clientId || terminal.id)
-                            }}
-                          >
-                            <Square className="size-3.5" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>停止运行</TooltipContent>
-                      </Tooltip>
-                    </div>
+                  <TableCell className={cn("w-44 py-2.5", stickyActionCellClass)}>
+                    <TerminalActionButtons
+                      onDispatch={() =>
+                        setDispatchClient(terminal.clientId || terminal.id)
+                      }
+                      onScreenshot={() => handleRequestScreenshot(terminal)}
+                      onLiveLog={() => openLiveLogForTerminal(terminal)}
+                      onHistory={() => openHistoryForTerminal(terminal)}
+                      onStop={() =>
+                        setStopTarget(terminal.clientId || terminal.id)
+                      }
+                    />
                   </TableCell>
                 </TableRow>
               ))}
@@ -1999,6 +2377,7 @@ function Remote() {
             <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
               {terminalList.map((terminal) => {
                 const clientId = terminal.clientId || (terminal as any).id
+                const isRunning = isTerminalRunning(terminal)
                 const preview = terminalScreenshots[clientId] || {
                   imageSrc: null,
                   capturedAt: null,
@@ -2019,62 +2398,142 @@ function Remote() {
                 return (
                   <div
                     key={clientId}
-                    className="relative overflow-hidden rounded-lg border bg-card"
+                    className="overflow-hidden rounded-lg border bg-card"
                   >
-                    <button
-                      type="button"
-                      className="group block w-full cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                      onClick={() => {
-                        openPreview()
-                      }}
-                    >
-                      <div className="relative aspect-video overflow-hidden bg-muted">
-                        {preview.loading ? (
-                          <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
-                            <Loader2 className="size-4 animate-spin" />
-                            正在刷新截图...
+                    <div className="relative">
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        className="group block w-full cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                        onClick={() => {
+                          openPreview()
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault()
+                            openPreview()
+                          }
+                        }}
+                      >
+                        <div className="relative aspect-video overflow-hidden bg-muted">
+                          <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 bg-linear-to-b from-background/80 via-background/35 to-transparent p-2">
+                            <div className="min-w-0 rounded-md bg-background/75 px-2 py-1 backdrop-blur-sm">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span
+                                  className={cn(
+                                    "inline-block size-2 shrink-0 rounded-full",
+                                    isRunning
+                                      ? "bg-muted-foreground"
+                                      : "bg-primary",
+                                  )}
+                                />
+                                <span className="truncate text-xs font-medium">
+                                  {terminalName}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <Badge
+                                variant="outline"
+                                className={getTerminalStatusOverlayBadgeClassName(
+                                  isRunning,
+                                )}
+                              >
+                                {isRunning ? "运行中" : "空闲"}
+                              </Badge>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="icon"
+                                className="size-7 bg-background/80 backdrop-blur-sm"
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  handleRequestScreenshot(terminal, {
+                                    silent: true,
+                                    profile: "preview",
+                                  })
+                                }}
+                                title="刷新截图"
+                              >
+                                <RefreshCw className="size-3" />
+                              </Button>
+                            </div>
                           </div>
-                        ) : preview.imageSrc ? (
-                          <img
-                            src={preview.imageSrc}
-                            alt={`${terminalName} 监控预览`}
-                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                          />
-                        ) : (
-                          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                            {preview.error || "暂未获取到截图"}
+
+                          <div className="absolute inset-x-0 bottom-0 z-10 bg-linear-to-t from-background/85 via-background/45 to-transparent px-3 py-2">
+                            <div className="flex items-center justify-between gap-3 text-[11px] text-background-foreground/90">
+                              <span className="min-w-0 truncate font-mono">
+                                {clientId}
+                              </span>
+                              <span className="shrink-0">
+                                {preview.capturedAt
+                                  ? `更新 ${new Date(preview.capturedAt).toLocaleTimeString("zh-CN", { hour12: false })}`
+                                  : "点击查看"}
+                              </span>
+                            </div>
                           </div>
-                        )}
-                      </div>
-                      <div className="space-y-1 border-t p-3 text-left">
-                        <div className="truncate text-sm font-medium">
-                          {terminalName}
+
+                          {preview.loading ? (
+                            <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
+                              <Loader2 className="size-4 animate-spin" />
+                              正在刷新截图...
+                            </div>
+                          ) : preview.imageSrc ? (
+                            <img
+                              src={preview.imageSrc}
+                              alt={`${terminalName} 监控预览`}
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                            />
+                          ) : (
+                            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                              {preview.error || "暂未获取到截图"}
+                            </div>
+                          )}
                         </div>
-                        <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                          <span className="truncate font-mono">{clientId}</span>
-                          <span className="shrink-0">
-                            {preview.capturedAt
-                              ? `更新 ${new Date(preview.capturedAt).toLocaleTimeString("zh-CN", { hour12: false })}`
-                              : "点击查看"}
-                          </span>
-                        </div>
                       </div>
-                    </button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="icon"
-                      className="absolute top-2 right-2 z-10 size-7"
-                      onClick={() => {
-                        handleRequestScreenshot(terminal, {
-                          silent: true,
-                          profile: "preview",
-                        })
-                      }}
-                      title="刷新截图"
-                    >
-                      <RefreshCw className="size-3" />
-                    </Button>
+                    </div>
+
+                    <div className="flex flex-col gap-2 border-t px-3 py-3">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <span className="truncate">
+                          主机名 {terminal.hostname || "-"}
+                        </span>
+                        <span className="truncate">系统 {terminal.os || "未知"}</span>
+                        <span className="truncate">
+                          心跳{" "}
+                          {terminal.lastHeartbeat
+                            ? new Date(
+                                terminal.lastHeartbeat * 1000,
+                              ).toLocaleString("zh-CN", {
+                                hour12: false,
+                              })
+                            : "-"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3">
+                        <TerminalActionButtons
+                          size="icon"
+                          onDispatch={() => setDispatchClient(clientId)}
+                          onScreenshot={() => handleRequestScreenshot(terminal)}
+                          onLiveLog={() => openLiveLogForTerminal(terminal)}
+                          onHistory={() => openHistoryForTerminal(terminal)}
+                          onStop={() => setStopTarget(clientId)}
+                        />
+
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 shrink-0 px-2 text-xs text-muted-foreground"
+                          onClick={() => {
+                            openPreview()
+                          }}
+                        >
+                          查看大图
+                        </Button>
+                      </div>
+                    </div>
                   </div>
                 )
               })}
