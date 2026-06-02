@@ -12,8 +12,10 @@ import winreg
 import subprocess
 import time
 import threading
+from contextlib import suppress
 from typing import Any
 from logging.handlers import RotatingFileHandler
+from urllib.parse import urlencode
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QLineEdit, QTextEdit, QFrame
@@ -60,21 +62,28 @@ RELIABLE_MESSAGE_TYPES = {"CMD_RESULT", "LOG_SYNC"}
 MAX_PENDING_MESSAGES = 1000
 PENDING_MESSAGES_LOCK = threading.Lock()
 SHADOWBOT_WAIT_TIMEOUT_ENV = "SHADOWBOT_TASK_WAIT_TIMEOUT_SECONDS"
+DEFAULT_SHADOWBOT_WAIT_TIMEOUT_SECONDS = 1800
+WS_HEARTBEAT_INTERVAL_SECONDS = 20
+WS_HEARTBEAT_TIMEOUT_SECONDS = 55
+WS_REGISTER_TIMEOUT_SECONDS = 20
+WS_RECONNECT_DELAY_SECONDS = 3
+PREVIEW_SCREENSHOT_JPEG_QUALITY = 25
+PREVIEW_SCREENSHOT_MAX_WIDTH = 480
 
 
 def get_shadowbot_wait_timeout_seconds() -> int | None:
     raw_value = os.environ.get(SHADOWBOT_WAIT_TIMEOUT_ENV, "").strip()
     if not raw_value:
-        return None
+        return DEFAULT_SHADOWBOT_WAIT_TIMEOUT_SECONDS
     try:
         timeout_seconds = int(raw_value)
     except ValueError:
         debug_log(
-            f"[shadowbot] invalid {SHADOWBOT_WAIT_TIMEOUT_ENV}={raw_value!r}, waiting without timeout",
+            f"[shadowbot] invalid {SHADOWBOT_WAIT_TIMEOUT_ENV}={raw_value!r}, using default timeout",
             logging.WARNING,
         )
-        return None
-    return timeout_seconds if timeout_seconds > 0 else None
+        return DEFAULT_SHADOWBOT_WAIT_TIMEOUT_SECONDS
+    return timeout_seconds if timeout_seconds > 0 else DEFAULT_SHADOWBOT_WAIT_TIMEOUT_SECONDS
 
 
 def extract_shadowbot_token():
@@ -250,6 +259,12 @@ def extract_shadowbot_args(cmd: str) -> str:
     return cmd.split("?", 1)[1] if "?" in cmd else ""
 
 
+def build_shadowbot_uri(params: dict[str, Any]) -> tuple[str, str]:
+    """Build a ShadowBot Run URI with URL-encoded query params."""
+    query = urlencode([(str(key), str(value)) for key, value in params.items()])
+    return f"shadowbot:Run?{query}", query
+
+
 def build_command_result(kind: str, success: bool, output: str, pid: int | None = None, shadowbot_args: str = "") -> dict:
     return {
         "kind": kind,
@@ -339,6 +354,24 @@ def send_ctrl_alt_q():
     user32.keybd_event(vk_control, 0, keyeventf_keyup, 0)
 
 
+def send_mouse_click(x: int, y: int, button: str = "left"):
+    """Move the cursor to a screen coordinate and send a mouse click."""
+    import ctypes
+
+    button_flags = {
+        "left": (0x0002, 0x0004),
+        "right": (0x0008, 0x0010),
+        "middle": (0x0020, 0x0040),
+    }
+    down_flag, up_flag = button_flags.get(button, button_flags["left"])
+    user32 = ctypes.windll.user32
+    user32.SetCursorPos(int(x), int(y))
+    time.sleep(0.03)
+    user32.mouse_event(down_flag, 0, 0, 0, 0)
+    time.sleep(0.03)
+    user32.mouse_event(up_flag, 0, 0, 0, 0)
+
+
 def run_command(cmd):
     """执行命令并返回结构化结果（不含 ShadowBot 任务等待）"""
     debug_log(f"[DEBUG run_command ENTRY] cmd={cmd!r}")
@@ -351,12 +384,11 @@ def run_command(cmd):
             try:
                 shadowbot_args = extract_shadowbot_args(cmd)
 
-                # 启动 ShadowBot
-                full_cmd = f'"{shadowbot_path}" "shadowbot:Run?{shadowbot_args}"'
-                debug_log(f"[DEBUG] executing: {full_cmd}")
+                shadowbot_uri = f"shadowbot:Run?{shadowbot_args}"
+                debug_log(f"[DEBUG] executing ShadowBot: {shadowbot_path!r} {shadowbot_uri!r}")
                 proc = subprocess.Popen(
-                    full_cmd,
-                    shell=True
+                    [shadowbot_path, shadowbot_uri],
+                    shell=False,
                 )
 
                 return build_command_result(
@@ -379,16 +411,16 @@ def run_command(cmd):
             # 注册表找不到，退回用 URL scheme
             try:
                 shadowbot_args = extract_shadowbot_args(cmd)
-                url = f"shadowbot:Run?{shadowbot_args}"
-                debug_log(f"[DEBUG] trying os.startfile({url!r})")
-                os.startfile(url)
+                shadowbot_uri = f"shadowbot:Run?{shadowbot_args}"
+                debug_log(f"[DEBUG] trying os.startfile({shadowbot_uri!r})")
+                os.startfile(shadowbot_uri)
                 return build_command_result(
                     kind="shadowbot",
                     success=False,
                     pid=None,
                     shadowbot_args=shadowbot_args,
                     output=(
-                        f"Launched via URL scheme: {url}. "
+                        f"Launched via URL scheme: {shadowbot_uri}. "
                         "Task completion tracking is unavailable without a ShadowBot executable path."
                     ),
                 )
@@ -472,39 +504,94 @@ class WebSocketThread(QThread):
         self._heartbeat_generation = 0
         self._should_reconnect = True
         self._registered = False
+        self._opened_at = 0.0
+        self._last_heartbeat_sent_at = 0.0
+        self._waiting_heartbeat_ack = False
+        self._sb_generation = 0
+        self._send_lock = threading.Lock()
         # 从配置文件加载客户端ID
         self.client_id = load_client_id()
         self.hostname = os.environ.get("COMPUTERNAME", os.environ.get("HOSTNAME", "unknown"))
         self.client_name = client_name or self.hostname  # 自定义名称，默认为 hostname
 
-    def _start_heartbeat(self):
-        """启动心跳定时器"""
-        if self._heartbeat_timer and self._heartbeat_timer.is_alive():
-            return
+    def _socket_connected(self) -> bool:
+        return bool(self.ws and self.ws.sock and self.ws.sock.connected)
 
+    def _send_json(self, data: dict) -> bool:
+        if not self._socket_connected():
+            return False
+        try:
+            encoded = json.dumps(data, ensure_ascii=False)
+            with self._send_lock:
+                if not self._socket_connected():
+                    return False
+                self.ws.send(encoded)
+            return True
+        except Exception as e:
+            debug_log(f"[ws] send failed: {e}", logging.WARNING)
+            return False
+
+    def _close_for_reconnect(self, reason: str):
+        if not self._running:
+            return
+        debug_log(f"[ws] {reason}; closing socket to reconnect", logging.WARNING)
+        try:
+            if self.ws:
+                self.ws.close()
+        except Exception as e:
+            debug_log(f"[ws] close for reconnect failed: {e}", logging.DEBUG)
+
+    def _start_heartbeat(self):
+        """启动心跳与注册超时 watchdog。"""
         self._heartbeat_generation += 1
         generation = self._heartbeat_generation
 
         def heartbeat_loop():
+            next_heartbeat_at = time.monotonic() + WS_HEARTBEAT_INTERVAL_SECONDS
             while self._running and generation == self._heartbeat_generation:
                 try:
-                    time.sleep(30)
+                    time.sleep(1)
+                    if generation != self._heartbeat_generation:
+                        break
+                    if not self._socket_connected():
+                        continue
+
+                    now = time.monotonic()
+                    if not self._registered:
+                        if self._opened_at and now - self._opened_at > WS_REGISTER_TIMEOUT_SECONDS:
+                            self._close_for_reconnect("registration timeout")
+                            break
+                        continue
+
                     if (
-                        self.ws
-                        and self.ws.sock
-                        and self.ws.sock.connected
-                        and generation == self._heartbeat_generation
+                        self._waiting_heartbeat_ack
+                        and self._last_heartbeat_sent_at
+                        and now - self._last_heartbeat_sent_at > WS_HEARTBEAT_TIMEOUT_SECONDS
                     ):
-                        self.send({"type": "HEARTBEAT", "clientId": self.client_id, "payload": {}})
-                except Exception:
+                        self._close_for_reconnect("heartbeat ack timeout")
+                        break
+
+                    if now >= next_heartbeat_at:
+                        sent = self.send({
+                            "type": "HEARTBEAT",
+                            "clientId": self.client_id,
+                            "payload": {},
+                        })
+                        if not sent:
+                            self._close_for_reconnect("heartbeat send failed")
+                            break
+                        self._last_heartbeat_sent_at = now
+                        self._waiting_heartbeat_ack = True
+                        next_heartbeat_at = now + WS_HEARTBEAT_INTERVAL_SECONDS
+                except Exception as e:
+                    debug_log(f"[ws] heartbeat watchdog stopped: {e}", logging.WARNING)
                     break
         self._heartbeat_timer = threading.Thread(target=heartbeat_loop, daemon=True)
         self._heartbeat_timer.start()
 
     def _start_shadowbot_log_monitor(self):
-        # 防止重连时创建多个 monitor 线程
-        if hasattr(self, '_sb_timer') and self._sb_timer and self._sb_timer.is_alive():
-            return
+        self._sb_generation += 1
+        generation = self._sb_generation
         from datetime import datetime
         log_dir = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ShadowBot", "log")
 
@@ -540,7 +627,7 @@ class WebSocketThread(QThread):
 
         def monitor_loop():
             debug_log("[sb monitor] loop started")
-            while self._running and self.ws:
+            while self._running and generation == self._sb_generation:
                 try:
                     time.sleep(5)
 
@@ -601,7 +688,7 @@ class WebSocketThread(QThread):
                     on_error=self._on_error,
                     on_close=self._on_close,
                 )
-                self.ws.run_forever(ping_interval=30, ping_timeout=10)
+                self.ws.run_forever(ping_interval=20, ping_timeout=8)
             except Exception as e:
                 if not self._running:
                     break
@@ -610,12 +697,15 @@ class WebSocketThread(QThread):
                 break
             self._retry_count += 1
             self.retrying.emit(self._retry_count)
-            time.sleep(3)
+            time.sleep(WS_RECONNECT_DELAY_SECONDS)
 
     def _on_open(self, ws):
         self._retry_count = 0
         self._should_reconnect = True
         self._registered = False
+        self._opened_at = time.monotonic()
+        self._last_heartbeat_sent_at = 0.0
+        self._waiting_heartbeat_ack = False
         # 注册为终端（rebuild 协议：所有字段在顶层）
         register_msg = {
             "type": "REGISTER",
@@ -627,18 +717,29 @@ class WebSocketThread(QThread):
         }
         if self.token:
             register_msg["token"] = self.token
-        ws.send(json.dumps(register_msg))
-        self.connected.emit()
-        # 启动心跳和 ShadowBot 日志监控
+        self._send_json(register_msg)
+        # 启动注册超时与心跳 watchdog；真正 connected 等 REGISTERED。
         self._start_heartbeat()
-        self._start_shadowbot_log_monitor()
 
     def _on_message(self, ws, msg):
         try:
             data = json.loads(msg)
             if data.get("type") == "REGISTERED":
                 self._registered = True
+                self._waiting_heartbeat_ack = False
+                self._last_heartbeat_sent_at = 0.0
+                self.connected.emit()
                 self._flush_pending_messages()
+                self._start_shadowbot_log_monitor()
+            elif data.get("type") == "HEARTBEAT_ACK":
+                self._waiting_heartbeat_ack = False
+            elif data.get("type") == "ERROR" and not self._registered:
+                message = str(data.get("message", "注册失败"))
+                self.error.emit(message)
+                self._should_reconnect = False
+                self._running = False
+                with suppress(Exception):
+                    ws.close()
         except Exception as e:
             debug_log(f"[ws] message pre-handle failed: {e}", logging.DEBUG)
         self.message_received.emit(msg)
@@ -654,12 +755,8 @@ class WebSocketThread(QThread):
             self._flush_pending_messages()
             return True
 
-        if self.ws:
-            try:
-                self.ws.send(json.dumps(data, ensure_ascii=False))
-                return True
-            except Exception as e:
-                debug_log(f"[ws] send failed: {e}", logging.WARNING)
+        if self._send_json(data):
+            return True
         enqueue_pending_message(data)
         return False
 
@@ -680,14 +777,12 @@ class WebSocketThread(QThread):
                 data = item.get("data")
                 if not isinstance(data, dict):
                     continue
-                try:
-                    self.ws.send(json.dumps(data, ensure_ascii=False))
+                if self._send_json(data):
                     flushed += 1
-                except Exception as e:
-                    debug_log(f"[pending] flush failed: {e}", logging.WARNING)
-                    remaining.append(item)
-                    remaining.extend(pending[index + 1:])
-                    break
+                    continue
+                remaining.append(item)
+                remaining.extend(pending[index + 1:])
+                break
             _write_pending_messages_unlocked(remaining)
         if flushed:
             debug_log(f"[pending] flushed {flushed} reliable messages")
@@ -698,8 +793,12 @@ class WebSocketThread(QThread):
     
     def _on_close(self, ws, close_status_code, close_msg):
         self._heartbeat_generation += 1
+        self._sb_generation += 1
         self.ws = None
         self._registered = False
+        self._opened_at = 0.0
+        self._last_heartbeat_sent_at = 0.0
+        self._waiting_heartbeat_ack = False
         if close_status_code in {4000, 4001, 4009}:
             self._should_reconnect = False
             self._running = False
@@ -709,6 +808,7 @@ class WebSocketThread(QThread):
         self._running = False
         self._should_reconnect = False
         self._heartbeat_generation += 1
+        self._sb_generation += 1
         if self.ws:
             self.ws.close()
 
@@ -890,17 +990,29 @@ class ShadowBotWaitThread(QThread):
         self.execution_id = execution_id
         self.ws_thread = ws_thread
         self.client_id = client_id
+        self._stop_event = threading.Event()
+
+    def stop(self):
+        self._stop_event.set()
 
     def run(self):
         result = wait_for_shadowbot_task_sync(
             self.robot_uuid, self.pid,
             self.ws_thread, self.client_id,
-            self.command_id
+            self.command_id,
+            self._stop_event,
         )
         self.finished_result.emit(self.command_id, self.execution_id, result)
 
 
-def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', command_id=''):
+def wait_for_shadowbot_task_sync(
+    robot_uuid,
+    pid,
+    ws_thread=None,
+    client_id='',
+    command_id='',
+    stop_event: threading.Event | None = None,
+):
     """同步等待 ShadowBot 任务完成，返回详细信息，同时同步 .tasklog 日志"""
     from datetime import datetime
     
@@ -962,7 +1074,17 @@ def wait_for_shadowbot_task_sync(robot_uuid, pid, ws_thread=None, client_id='', 
 
     started_waiting_at = time.monotonic()
     while True:
-        time.sleep(check_interval)
+        if stop_event and stop_event.wait(check_interval):
+            return build_shadowbot_result(
+                success=False,
+                pid=pid,
+                robot_name=robot_name if task_started else "-",
+                log_size_str="-",
+                last_log=last_log if task_started else "-",
+                message=f"ShadowBot launched (pid={pid}) - wait cancelled",
+            )
+        if not stop_event:
+            time.sleep(check_interval)
         if max_wait is not None and time.monotonic() - started_waiting_at >= max_wait:
             break
 
@@ -1627,6 +1749,7 @@ class MainWindow(QMainWindow):
     def _do_disconnect(self):
         was_connecting = self.is_connecting
         self.is_connecting = False
+        self._stop_shadowbot_wait_threads(wait_ms=1000)
         if self.ws_thread:
             self.ws_thread.stop()
             self.ws_thread = None
@@ -1634,6 +1757,8 @@ class MainWindow(QMainWindow):
         self._log_msg("connection cancelled." if was_connecting else "disconnected.")
 
     def _on_connected(self):
+        if self.sender() is not self.ws_thread:
+            return
         url = self._url_input[1].text()
         cid = self.ws_thread.client_id if self.ws_thread else 'unknown'
         self._srv_val.setText(url)
@@ -1643,6 +1768,9 @@ class MainWindow(QMainWindow):
         self._log_msg(f"connected  id={cid}")
 
     def _on_retrying(self, count: int):
+        if self.sender() is not self.ws_thread:
+            return
+        self.is_connected = False
         self.is_connecting = True
         self._conn_btn.setText("取消连接")
         self._conn_btn.setStyleSheet(self._danger_btn_style())
@@ -1652,12 +1780,51 @@ class MainWindow(QMainWindow):
         self._set_sidebar_status(f"● 重连中({count})", C_BLUE)
 
     def _on_disconnected(self):
+        thread = self.sender()
+        if thread is not self.ws_thread:
+            return
+        should_reconnect = bool(
+            thread
+            and getattr(thread, "_running", False)
+            and getattr(thread, "_should_reconnect", False)
+        )
+        if should_reconnect:
+            self.is_connected = False
+            self.is_connecting = True
+            self._conn_btn.setText("取消连接")
+            self._conn_btn.setStyleSheet(self._danger_btn_style())
+            self._conn_btn.setEnabled(True)
+            self._set_connection_inputs_enabled(False)
+            self._set_status_label("重连中", C_BLUE)
+            self._set_sidebar_status("● 重连中", C_BLUE)
+            self._log_msg("disconnected, reconnecting...")
+            return
+
         self.is_connecting = False
         self._set_connected(False)
         self.ws_thread = None
         self._log_msg("disconnected.")
 
     def _on_error(self, err: str):
+        self._log_msg(f"error: {err}")
+        thread = self.sender()
+        should_reconnect = bool(
+            thread is self.ws_thread
+            and thread
+            and getattr(thread, "_running", False)
+            and getattr(thread, "_should_reconnect", False)
+        )
+        if should_reconnect:
+            self.is_connected = False
+            self.is_connecting = True
+            self._conn_btn.setEnabled(True)
+            self._conn_btn.setText("取消连接")
+            self._conn_btn.setStyleSheet(self._danger_btn_style())
+            self._set_connection_inputs_enabled(False)
+            self._set_status_label("连接异常，等待重连", C_BLUE)
+            self._set_sidebar_status("● 等待重连", C_BLUE)
+            return
+
         self.is_connecting = False
         self._conn_btn.setEnabled(True)
         self._conn_btn.setText("连接")
@@ -1665,7 +1832,6 @@ class MainWindow(QMainWindow):
         self._set_connection_inputs_enabled(True)
         self._set_status_label("连接失败", C_RED)
         self._set_sidebar_status("● 连接失败", C_RED)
-        self._log_msg(f"error: {err}")
 
     def _handle_error_message(self, data: dict):
         msg = data.get("message", "未知错误")
@@ -1677,6 +1843,9 @@ class MainWindow(QMainWindow):
         msg = data.get("message", "")
         self._log_msg(f"[STOP_CLIENT] sending Ctrl+Alt+Q {msg}".strip())
         self._send_ctrl_alt_q()
+        for thread in getattr(self, '_shadowbot_wait_threads', []):
+            if thread.isRunning():
+                thread.stop()
         ws_thread = self.ws_thread
         if "令牌" in msg and ws_thread:
             ws_thread.stop()
@@ -1697,12 +1866,26 @@ class MainWindow(QMainWindow):
     def _handle_request_screenshot(self, data: dict):
         request_id = data.get("requestId", "")
         profile = str(data.get("profile", "detail") or "detail").lower()
-        jpeg_quality_raw = data.get("jpegQuality", 96)
+        is_preview = profile == "preview"
+        jpeg_quality_raw = data.get(
+            "jpegQuality",
+            PREVIEW_SCREENSHOT_JPEG_QUALITY if is_preview else 96,
+        )
         try:
             jpeg_quality = int(jpeg_quality_raw)
         except (TypeError, ValueError):
-            jpeg_quality = 96
+            jpeg_quality = PREVIEW_SCREENSHOT_JPEG_QUALITY if is_preview else 96
         jpeg_quality = max(1, min(100, jpeg_quality))
+        max_width_raw = data.get(
+            "maxWidth",
+            PREVIEW_SCREENSHOT_MAX_WIDTH if is_preview else None,
+        )
+        max_width = None
+        try:
+            if max_width_raw is not None:
+                max_width = max(1, int(max_width_raw))
+        except (TypeError, ValueError):
+            max_width = PREVIEW_SCREENSHOT_MAX_WIDTH if is_preview else None
         payload: dict[str, Any]
         try:
             screen = QGuiApplication.primaryScreen()
@@ -1711,6 +1894,13 @@ class MainWindow(QMainWindow):
             pixmap = screen.grabWindow(0)
             if pixmap.isNull():
                 raise RuntimeError("截图失败，未获取到屏幕内容")
+            original_width = pixmap.width()
+            original_height = pixmap.height()
+            if max_width and original_width > max_width:
+                pixmap = pixmap.scaledToWidth(
+                    max_width,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
 
             byte_array = QByteArray()
             buffer = QBuffer(byte_array)
@@ -1735,9 +1925,12 @@ class MainWindow(QMainWindow):
                 "capturedAt": int(time.time() * 1000),
                 "profile": profile,
                 "jpegQuality": jpeg_quality,
+                "maxWidth": max_width,
+                "width": pixmap.width(),
+                "height": pixmap.height(),
             }
             self._log_msg(
-                f"[REQUEST_SCREENSHOT] requestId={request_id}, profile={profile}, quality={jpeg_quality}, format={image_format}, captured"
+                f"[REQUEST_SCREENSHOT] requestId={request_id}, profile={profile}, quality={jpeg_quality}, maxWidth={max_width}, size={original_width}x{original_height}->{pixmap.width()}x{pixmap.height()}, format={image_format}, captured"
             )
         except Exception as e:
             payload = {
@@ -1745,6 +1938,7 @@ class MainWindow(QMainWindow):
                 "error": str(e),
                 "profile": profile,
                 "jpegQuality": jpeg_quality,
+                "maxWidth": max_width,
             }
             self._log_msg(
                 f"[REQUEST_SCREENSHOT] requestId={request_id}, profile={profile}, failed: {e}"
@@ -1754,6 +1948,42 @@ class MainWindow(QMainWindow):
         if ws_thread:
             self._send_ws_message({
                 "type": "SCREENSHOT_RESPONSE",
+                "clientId": ws_thread.client_id,
+                "requestId": request_id,
+                "payload": payload,
+            })
+
+    def _handle_remote_pointer(self, data: dict):
+        request_id = data.get("requestId", "")
+        action = str(data.get("action", "click") or "click").lower()
+        button = str(data.get("button", "left") or "left").lower()
+        try:
+            x = int(round(float(data.get("x", 0))))
+            y = int(round(float(data.get("y", 0))))
+            screen = QGuiApplication.primaryScreen()
+            if screen is None:
+                raise RuntimeError("未检测到可用屏幕")
+            geometry = screen.geometry()
+            x = max(geometry.left(), min(geometry.right(), x))
+            y = max(geometry.top(), min(geometry.bottom(), y))
+            if action != "click":
+                raise RuntimeError(f"不支持的远程指针动作: {action}")
+            send_mouse_click(x, y, button)
+            payload = {"success": True, "action": action, "button": button, "x": x, "y": y}
+            self._log_msg(f"[REMOTE_POINTER] {button} click at ({x}, {y})")
+        except Exception as e:
+            payload = {
+                "success": False,
+                "action": action,
+                "button": button,
+                "error": str(e),
+            }
+            self._log_msg(f"[REMOTE_POINTER] failed: {e}")
+
+        ws_thread = self.ws_thread
+        if ws_thread:
+            self._send_ws_message({
+                "type": "REMOTE_POINTER_RESULT",
                 "clientId": ws_thread.client_id,
                 "requestId": request_id,
                 "payload": payload,
@@ -1800,14 +2030,32 @@ class MainWindow(QMainWindow):
         self._active_execution_id = str(payload.get("executionId", "") or "")
         self._log_msg(f"[CMD_START] appId={app_id} params={params} commandId={command_id}")
         if not app_id:
+            self._send_cmd_result(
+                command_id=command_id,
+                success=False,
+                output="CMD_START missing appId",
+            )
+            return
+        if not isinstance(params, dict):
+            self._send_cmd_result(
+                command_id=command_id,
+                success=False,
+                output="CMD_START params must be an object",
+            )
             return
 
-        args = [f"robot-uuid={app_id}"]
-        for k, v in params.items():
-            args.append(f"{k}={v}")
-        args_str = "&".join(args)
-        cmd = f"shadowbot:Run?{args_str}"
-        result = run_command(cmd)
+        try:
+            shadowbot_params = dict(params)
+            shadowbot_params["robot-uuid"] = app_id
+            shadowbot_uri, _ = build_shadowbot_uri(shadowbot_params)
+            result = run_command(shadowbot_uri)
+        except Exception as e:
+            self._send_cmd_result(
+                command_id=command_id,
+                success=False,
+                output=f"CMD_START failed before launch: {e}",
+            )
+            return
         output = result.get("output", "")
         pid = result.get("pid")
         shadowbot_args = result.get("shadowbot_args", "")
@@ -1864,6 +2112,10 @@ class MainWindow(QMainWindow):
                 self._handle_request_screenshot(d)
                 return
 
+            if kind == "REMOTE_POINTER":
+                self._handle_remote_pointer(d)
+                return
+
             if kind == "CMD_START":
                 self._handle_cmd_start(d)
                 return
@@ -1890,7 +2142,10 @@ class MainWindow(QMainWindow):
         self._log_msg(f"[result] {result[:200]}..." if len(result) > 200 else f"[result] {result}")
         # 清理已完成的 wait thread，若全部完成则恢复 monitor_loop 的 tasklog 同步
         threads = getattr(self, '_shadowbot_wait_threads', [])
-        self._shadowbot_wait_threads = [t for t in threads if t.isRunning()]
+        sender_thread = self.sender()
+        self._shadowbot_wait_threads = [
+            t for t in threads if t is not sender_thread and t.isRunning()
+        ]
         ws_thread = self.ws_thread
         if not self._shadowbot_wait_threads and ws_thread:
             ws_thread._suppress_monitor_sync = False
@@ -1930,6 +2185,19 @@ class MainWindow(QMainWindow):
         })
         if execution_id is None or execution_id == self._active_execution_id:
             self._active_execution_id = ""
+
+    def _stop_shadowbot_wait_threads(self, wait_ms: int = 1000):
+        threads = getattr(self, '_shadowbot_wait_threads', [])
+        for thread in threads:
+            if thread.isRunning():
+                thread.stop()
+        for thread in threads:
+            if thread.isRunning():
+                thread.wait(wait_ms)
+        self._shadowbot_wait_threads = [t for t in threads if t.isRunning()]
+        ws_thread = self.ws_thread
+        if not self._shadowbot_wait_threads and ws_thread:
+            ws_thread._suppress_monitor_sync = False
 
     def _set_status_label(self, text: str, color: str):
         self._sta_val.setText(text)
@@ -1999,9 +2267,7 @@ class MainWindow(QMainWindow):
             if self.ws_thread:
                 self.ws_thread.stop()
                 self.ws_thread.wait(3000)
-            for thread in getattr(self, '_shadowbot_wait_threads', []):
-                if thread.isRunning():
-                    thread.wait(1000)
+            self._stop_shadowbot_wait_threads(wait_ms=1000)
         except Exception as e:
             debug_log(f"[ui] close cleanup failed: {e}", logging.WARNING)
         super().closeEvent(event)

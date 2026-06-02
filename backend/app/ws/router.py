@@ -58,6 +58,8 @@ router = APIRouter()
 RemotePermission = Annotated[object, Depends(has_permission("remote"))]
 REDIS_TERMINAL_TTL_SECONDS = 90
 REDIS_CHANNEL = "xbot:ws:commands"
+PREVIEW_SCREENSHOT_JPEG_QUALITY = 25
+PREVIEW_SCREENSHOT_MAX_WIDTH = 480
 
 
 def _get_result_payload(data: dict) -> dict:
@@ -471,8 +473,13 @@ class ConnectionManager:
     async def send_to_client_local(self, client_id: str, data: dict) -> bool:
         ws = self.clients.get(client_id)
         if ws:
-            await ws.send_text(json.dumps(data, ensure_ascii=False))
-            return True
+            try:
+                await ws.send_text(json.dumps(data, ensure_ascii=False))
+                return True
+            except Exception:
+                if self.clients.get(client_id) == ws:
+                    await self.disconnect(ws)
+                return False
         return False
 
     async def send_to_client(self, client_id: str, data: dict) -> bool:
@@ -802,6 +809,9 @@ async def websocket_endpoint(websocket: WebSocket):
                 target = data.get("clientId", "")
                 request_id = data.get("requestId", "")
                 profile = data.get("profile", "detail")
+                is_preview = str(profile or "").lower() == "preview"
+                requested_quality = data.get("jpegQuality")
+                requested_max_width = data.get("maxWidth")
                 if not target:
                     await websocket.send_text(json.dumps({
                         "type": "SCREENSHOT_RESPONSE",
@@ -816,12 +826,32 @@ async def websocket_endpoint(websocket: WebSocket):
                 else:
                     async with AsyncSessionLocal() as session:
                         jpeg_quality = await get_screenshot_jpeg_quality(session)
-                    sent = await manager.send_to_client(target, {
+                    if is_preview and requested_quality is None:
+                        jpeg_quality = PREVIEW_SCREENSHOT_JPEG_QUALITY
+                    try:
+                        if requested_quality is not None:
+                            jpeg_quality = max(1, min(100, int(requested_quality)))
+                    except (TypeError, ValueError):
+                        pass
+                    max_width = None
+                    try:
+                        if requested_max_width is not None:
+                            max_width = max(1, int(requested_max_width))
+                    except (TypeError, ValueError):
+                        max_width = None
+                    if is_preview and max_width is None:
+                        max_width = PREVIEW_SCREENSHOT_MAX_WIDTH
+                    screenshot_request = {
                         "type": "REQUEST_SCREENSHOT",
                         "requestId": request_id,
                         "profile": profile,
                         "jpegQuality": jpeg_quality,
                         "timestamp": int(time.time() * 1000),
+                    }
+                    if max_width:
+                        screenshot_request["maxWidth"] = max_width
+                    sent = await manager.send_to_client(target, {
+                        **screenshot_request,
                     })
                     if not sent:
                         await websocket.send_text(json.dumps({
@@ -849,6 +879,52 @@ async def websocket_endpoint(websocket: WebSocket):
                 payload = data.get("payload", {})
                 await manager.broadcast_to_admins({
                     "type": "SCREENSHOT_RESPONSE",
+                    "clientId": client_id,
+                    "requestId": data.get("requestId", ""),
+                    "payload": payload if isinstance(payload, dict) else {},
+                    "timestamp": int(time.time() * 1000),
+                })
+
+            elif msg_type == "REMOTE_POINTER" and role == "admin":
+                target = data.get("clientId", "")
+                request_id = data.get("requestId", "")
+                if not target:
+                    await websocket.send_text(json.dumps({
+                        "type": "REMOTE_POINTER_RESULT",
+                        "clientId": "",
+                        "requestId": request_id,
+                        "payload": {
+                            "success": False,
+                            "error": "clientId 不能为空",
+                        },
+                        "timestamp": int(time.time() * 1000),
+                    }))
+                else:
+                    sent = await manager.send_to_client(target, {
+                        "type": "REMOTE_POINTER",
+                        "requestId": request_id,
+                        "action": data.get("action", "click"),
+                        "button": data.get("button", "left"),
+                        "x": data.get("x", 0),
+                        "y": data.get("y", 0),
+                        "timestamp": int(time.time() * 1000),
+                    })
+                    if not sent:
+                        await websocket.send_text(json.dumps({
+                            "type": "REMOTE_POINTER_RESULT",
+                            "clientId": target,
+                            "requestId": request_id,
+                            "payload": {
+                                "success": False,
+                                "error": "终端不在线",
+                            },
+                            "timestamp": int(time.time() * 1000),
+                        }))
+
+            elif msg_type == "REMOTE_POINTER_RESULT" and role == "client":
+                payload = data.get("payload", {})
+                await manager.broadcast_to_admins({
+                    "type": "REMOTE_POINTER_RESULT",
                     "clientId": client_id,
                     "requestId": data.get("requestId", ""),
                     "payload": payload if isinstance(payload, dict) else {},

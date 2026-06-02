@@ -7,8 +7,11 @@ import {
   FileText,
   Image,
   Key,
+  LayoutGrid,
+  LayoutList,
   Loader2,
   Monitor,
+  MousePointerClick,
   Plus,
   RefreshCw,
   Search,
@@ -96,9 +99,19 @@ import { cn } from "@/lib/utils"
 const POLL_INTERVAL = 5000
 const HISTORY_LOG_PAGE_SIZE = 500
 const HISTORY_LOG_REFRESH_INTERVAL = 3000
-const SCREENSHOT_REFRESH_INTERVAL = 15000
-const DISPATCH_APP_SEARCH_HISTORY_KEY = "xbot_dispatch_app_search_history"
-const DISPATCH_APP_SEARCH_HISTORY_LIMIT = 5
+const REMOTE_POINTER_SCREENSHOT_REFRESH_INTERVAL = 1000
+const PREVIEW_SCREENSHOT_REFRESH_INTERVAL = 2000
+const PREVIEW_SCREENSHOT_TIMEOUT = 3000
+const DETAIL_SCREENSHOT_TIMEOUT = 15000
+const PREVIEW_SCREENSHOT_JPEG_QUALITY = 25
+const PREVIEW_SCREENSHOT_MAX_WIDTH = 480
+const DISPATCH_APP_HISTORY_KEY = "xbot_dispatch_app_history"
+const DISPATCH_APP_HISTORY_LIMIT = 5
+
+type DispatchAppHistoryItem = {
+  value: string
+  label: string
+}
 
 function formatDateTime(
   value: string | null | undefined,
@@ -131,68 +144,71 @@ function formatParams(params: Record<string, unknown> | undefined) {
   }
 }
 
-function getDispatchAppSearchHistory(clientId: string) {
+function normalizeDispatchAppHistoryItem(
+  item: unknown,
+): DispatchAppHistoryItem | null {
+  if (!item || typeof item !== "object") return null
+  const record = item as Record<string, unknown>
+  const value = String(record.value ?? record.appId ?? "").trim()
+  const label = String(record.label ?? record.appName ?? value).trim()
+  if (!value) return null
+  return { value, label: label || value }
+}
+
+function getDispatchAppHistory(clientId: string) {
   try {
-    const raw = localStorage.getItem(DISPATCH_APP_SEARCH_HISTORY_KEY)
+    const raw = localStorage.getItem(DISPATCH_APP_HISTORY_KEY)
     const parsed = raw ? JSON.parse(raw) : {}
     const history = parsed?.[clientId]
     if (!Array.isArray(history)) return []
     return history
-      .filter((item): item is string => typeof item === "string" && !!item.trim())
-      .slice(0, DISPATCH_APP_SEARCH_HISTORY_LIMIT)
+      .map(normalizeDispatchAppHistoryItem)
+      .filter((item): item is DispatchAppHistoryItem => item !== null)
+      .slice(0, DISPATCH_APP_HISTORY_LIMIT)
   } catch {
     return []
   }
 }
 
-function saveDispatchAppSearchHistory(clientId: string, query: string) {
-  const normalizedQuery = query.trim()
-  if (!normalizedQuery) return getDispatchAppSearchHistory(clientId)
+function saveDispatchAppHistoryItem(
+  clientId: string,
+  item: DispatchAppHistoryItem,
+) {
+  const normalizedItem = normalizeDispatchAppHistoryItem(item)
+  if (!normalizedItem) return getDispatchAppHistory(clientId)
 
   try {
-    const raw = localStorage.getItem(DISPATCH_APP_SEARCH_HISTORY_KEY)
+    const raw = localStorage.getItem(DISPATCH_APP_HISTORY_KEY)
     const parsed = raw ? JSON.parse(raw) : {}
-    const current = Array.isArray(parsed?.[clientId])
-      ? (parsed[clientId] as string[])
-      : []
+    const current = getDispatchAppHistory(clientId)
     const next = [
-      normalizedQuery,
-      ...current.filter(
-        (item) =>
-          typeof item === "string" &&
-          item.trim().toLowerCase() !== normalizedQuery.toLowerCase(),
-      ),
-    ].slice(0, DISPATCH_APP_SEARCH_HISTORY_LIMIT)
+      normalizedItem,
+      ...current.filter((historyItem) => historyItem.value !== normalizedItem.value),
+    ].slice(0, DISPATCH_APP_HISTORY_LIMIT)
 
     localStorage.setItem(
-      DISPATCH_APP_SEARCH_HISTORY_KEY,
+      DISPATCH_APP_HISTORY_KEY,
       JSON.stringify({ ...parsed, [clientId]: next }),
     )
     return next
   } catch {
-    return [normalizedQuery]
+    return [normalizedItem]
   }
 }
 
-function deleteDispatchAppSearchHistoryItem(clientId: string, query: string) {
-  const normalizedQuery = query.trim().toLowerCase()
+function deleteDispatchAppHistoryItem(clientId: string, value: string) {
+  const normalizedValue = value.trim()
   try {
-    const raw = localStorage.getItem(DISPATCH_APP_SEARCH_HISTORY_KEY)
+    const raw = localStorage.getItem(DISPATCH_APP_HISTORY_KEY)
     const parsed = raw ? JSON.parse(raw) : {}
-    const current = Array.isArray(parsed?.[clientId])
-      ? (parsed[clientId] as string[])
-      : []
-    const next = current.filter(
-      (item) =>
-        typeof item === "string" &&
-        item.trim().toLowerCase() !== normalizedQuery,
-    )
+    const current = getDispatchAppHistory(clientId)
+    const next = current.filter((item) => item.value !== normalizedValue)
 
     localStorage.setItem(
-      DISPATCH_APP_SEARCH_HISTORY_KEY,
+      DISPATCH_APP_HISTORY_KEY,
       JSON.stringify({ ...parsed, [clientId]: next }),
     )
-    return next.slice(0, DISPATCH_APP_SEARCH_HISTORY_LIMIT)
+    return next.slice(0, DISPATCH_APP_HISTORY_LIMIT)
   } catch {
     return []
   }
@@ -227,11 +243,25 @@ type ScreenshotResponsePayload = {
   mimeType?: string
   error?: string
   capturedAt?: number
+  profile?: string
+  width?: number
+  height?: number
+}
+
+type RemotePointerPayload = {
+  success?: boolean
+  error?: string
+  action?: string
+  button?: string
+  x?: number
+  y?: number
 }
 
 type TerminalScreenshotPreview = {
   imageSrc: string | null
   capturedAt: number | null
+  width: number | null
+  height: number | null
   loading: boolean
   error: string | null
 }
@@ -281,15 +311,6 @@ function getTerminalStatusBadgeClassName(isRunning: boolean) {
   return isRunning
     ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
     : "border-border bg-secondary text-secondary-foreground"
-}
-
-function getTerminalStatusOverlayBadgeClassName(isRunning: boolean) {
-  return cn(
-    "border-border bg-background/80 text-xs backdrop-blur-sm",
-    isRunning
-      ? "text-emerald-700 dark:text-emerald-300"
-      : "text-muted-foreground",
-  )
 }
 
 function parseShadowBotResult(value: string | null | undefined) {
@@ -413,37 +434,64 @@ function ScreenshotPreviewDialog({
   open,
   onOpenChange,
   onRefresh,
+  onRemoteClick,
+  onRemoteClickModeChange,
   terminalName,
   imageSrc,
   capturedAt,
+  imageWidth,
+  imageHeight,
   isLoading,
+  remoteClickEnabled,
+  remoteClickPending,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onRefresh: () => void
+  onRemoteClick: (point: { x: number; y: number }) => void
+  onRemoteClickModeChange: (enabled: boolean) => void
   terminalName: string
   imageSrc: string | null
   capturedAt: number | null
+  imageWidth: number | null
+  imageHeight: number | null
   isLoading: boolean
+  remoteClickEnabled: boolean
+  remoteClickPending: boolean
 }) {
   const [viewerScale, setViewerScale] = useState(1)
   const [viewerOffset, setViewerOffset] = useState({ x: 0, y: 0 })
   const [isDragging, setIsDragging] = useState(false)
+  const [isRemoteClickMode, setIsRemoteClickMode] = useState(false)
   const dragStartRef = useRef<{
     x: number
     y: number
     offsetX: number
     offsetY: number
   } | null>(null)
+  const imageRef = useRef<HTMLImageElement | null>(null)
+  const pointerMovedRef = useRef(false)
 
   useEffect(() => {
     if (!open) {
       setViewerScale(1)
       setViewerOffset({ x: 0, y: 0 })
       setIsDragging(false)
+      setIsRemoteClickMode(false)
       dragStartRef.current = null
+      pointerMovedRef.current = false
     }
   }, [open])
+
+  useEffect(() => {
+    if (!remoteClickEnabled) {
+      setIsRemoteClickMode(false)
+    }
+  }, [remoteClickEnabled])
+
+  useEffect(() => {
+    onRemoteClickModeChange(open && isRemoteClickMode && remoteClickEnabled)
+  }, [isRemoteClickMode, onRemoteClickModeChange, open, remoteClickEnabled])
 
   const handleViewerWheel = useCallback(
     (event: React.WheelEvent<HTMLDivElement>) => {
@@ -465,8 +513,9 @@ function ScreenshotPreviewDialog({
 
   const handlePointerDown = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
-      if (viewerScale <= 1) return
+      if (isRemoteClickMode || viewerScale <= 1) return
       setIsDragging(true)
+      pointerMovedRef.current = false
       dragStartRef.current = {
         x: event.clientX,
         y: event.clientY,
@@ -474,7 +523,7 @@ function ScreenshotPreviewDialog({
         offsetY: viewerOffset.y,
       }
     },
-    [viewerOffset.x, viewerOffset.y, viewerScale],
+    [isRemoteClickMode, viewerOffset.x, viewerOffset.y, viewerScale],
   )
 
   const handlePointerMove = useCallback(
@@ -482,6 +531,9 @@ function ScreenshotPreviewDialog({
       if (!dragStartRef.current || viewerScale <= 1) return
       const dx = event.clientX - dragStartRef.current.x
       const dy = event.clientY - dragStartRef.current.y
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+        pointerMovedRef.current = true
+      }
       setViewerOffset({
         x: dragStartRef.current.offsetX + dx,
         y: dragStartRef.current.offsetY + dy,
@@ -495,6 +547,33 @@ function ScreenshotPreviewDialog({
     dragStartRef.current = null
   }, [])
 
+  const handleRemoteViewerClick = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (
+        !isRemoteClickMode ||
+        !imageRef.current ||
+        pointerMovedRef.current
+      ) {
+        return
+      }
+
+      const imageRect = imageRef.current.getBoundingClientRect()
+      if (imageRect.width <= 0 || imageRect.height <= 0) return
+      const ratioX = (event.clientX - imageRect.left) / imageRect.width
+      const ratioY = (event.clientY - imageRect.top) / imageRect.height
+      if (ratioX < 0 || ratioX > 1 || ratioY < 0 || ratioY > 1) return
+
+      const naturalWidth = imageWidth || imageRef.current.naturalWidth || imageRect.width
+      const naturalHeight =
+        imageHeight || imageRef.current.naturalHeight || imageRect.height
+      onRemoteClick({
+        x: Math.round(ratioX * naturalWidth),
+        y: Math.round(ratioY * naturalHeight),
+      })
+    },
+    [imageHeight, imageWidth, isRemoteClickMode, onRemoteClick],
+  )
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -505,7 +584,7 @@ function ScreenshotPreviewDialog({
           <DialogTitle>{terminalName || "远程终端截图"}</DialogTitle>
           <DialogDescription>查看远程终端截图预览。</DialogDescription>
         </DialogHeader>
-        {isLoading ? (
+        {isLoading && !imageSrc ? (
           <div className="flex h-full w-full items-center justify-center gap-2 bg-muted text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
             正在请求终端截图...
@@ -536,6 +615,32 @@ function ScreenshotPreviewDialog({
                 >
                   {isLoading ? "刷新中..." : "刷新截图"}
                 </button>
+                {isRemoteClickMode && (
+                  <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-1 text-primary">
+                    点击画面即可操作远端
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2 py-1 hover:bg-accent disabled:pointer-events-none disabled:opacity-50",
+                    isRemoteClickMode &&
+                      "border-primary bg-primary text-primary-foreground hover:bg-primary/90",
+                  )}
+                  disabled={!remoteClickEnabled}
+                  onClick={() => {
+                    pointerMovedRef.current = false
+                    setIsRemoteClickMode((current) => !current)
+                  }}
+                >
+                  <MousePointerClick className="size-3" />
+                  {isRemoteClickMode ? "远程点击开" : "远程点击"}
+                </button>
+                {remoteClickPending && isRemoteClickMode && (
+                  <span className="rounded-full border px-2 py-1 text-muted-foreground">
+                    同步中...
+                  </span>
+                )}
                 <button
                   type="button"
                   className="rounded-full border px-2 py-1 hover:bg-accent"
@@ -567,7 +672,9 @@ function ScreenshotPreviewDialog({
             <div
               className={cn(
                 "relative flex-1 overflow-hidden bg-muted",
-                viewerScale > 1
+                isRemoteClickMode
+                  ? "cursor-crosshair"
+                  : viewerScale > 1
                   ? isDragging
                     ? "cursor-grabbing"
                     : "cursor-grab"
@@ -578,9 +685,11 @@ function ScreenshotPreviewDialog({
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerLeave={handlePointerUp}
+              onClick={handleRemoteViewerClick}
             >
               <div className="flex h-full w-full items-center justify-center overflow-hidden">
                 <img
+                  ref={imageRef}
                   src={imageSrc}
                   alt={`${terminalName} 截图大图预览`}
                   draggable={false}
@@ -1019,16 +1128,15 @@ function DispatchDialog({
 }) {
   const toast = useCustomToast()
   const [appId, setAppId] = useState("")
+  const [selectedAppLabel, setSelectedAppLabel] = useState("")
   const [params, setParams] = useState("{}")
   const [tokenRequesting, setTokenRequesting] = useState(false)
   const [clientToken, setClientToken] = useState<string | null>(null)
-  const [appOptions, setAppOptions] = useState<
-    { value: string; label: string }[]
-  >([])
+  const [appOptions, setAppOptions] = useState<DispatchAppHistoryItem[]>([])
   const [appSearchLoading, setAppSearchLoading] = useState(false)
   const [appSearchOpen, setAppSearchOpen] = useState(false)
   const [appSearchQuery, setAppSearchQuery] = useState("")
-  const [appSearchHistory, setAppSearchHistory] = useState<string[]>([])
+  const [appHistory, setAppHistory] = useState<DispatchAppHistoryItem[]>([])
   const [appSearchActiveIndex, setAppSearchActiveIndex] = useState(-1)
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const appSearchInputRef = useRef<HTMLInputElement | null>(null)
@@ -1047,7 +1155,16 @@ function DispatchDialog({
   const dispatchMutation = useMutation({
     mutationFn: (data: DispatchCommandIn) =>
       DefaultService.dispatchCommand({ requestBody: data }),
-    onSuccess: () => {
+    onSuccess: (_result, variables) => {
+      if (variables.appId && selectedAppLabel) {
+        const next = saveDispatchAppHistoryItem(variables.clientId, {
+          value: variables.appId,
+          label: selectedAppLabel,
+        })
+        if (variables.clientId === clientId) {
+          setAppHistory(next)
+        }
+      }
       toast.showSuccessToast?.("下发成功")
       onOpenChange(false)
     },
@@ -1058,11 +1175,12 @@ function DispatchDialog({
     if (!open) return
 
     setAppId("")
+    setSelectedAppLabel("")
     setAppOptions([])
     setClientToken(null)
     setParams("{}")
     setAppSearchQuery("")
-    setAppSearchHistory(getDispatchAppSearchHistory(clientId))
+    setAppHistory(getDispatchAppHistory(clientId))
     setAppSearchActiveIndex(-1)
     setTokenRequesting(true)
     appSearchRequestRef.current += 1
@@ -1144,9 +1262,6 @@ function DispatchDialog({
           ) {
             return
           }
-          setAppSearchHistory(
-            saveDispatchAppSearchHistory(searchClientId, normalizedQuery),
-          )
           setAppOptions(
             response.results.map((app: WinrobotApp) => ({
               value: app.app_id,
@@ -1177,13 +1292,13 @@ function DispatchDialog({
     [clientId, clientToken, toast],
   )
 
-  const selectedLabel = appId
-    ? appOptions.find((option) => option.value === appId)?.label || appId
-    : ""
-  const showAppSearchHistory =
-    !appSearchLoading && !appSearchQuery.trim() && appSearchHistory.length > 0
-  const appSearchItemCount = showAppSearchHistory
-    ? appSearchHistory.length
+  const selectedLabel =
+    selectedAppLabel ||
+    (appId ? appOptions.find((option) => option.value === appId)?.label || appId : "")
+  const showAppHistory =
+    !appSearchLoading && !appSearchQuery.trim() && appHistory.length > 0
+  const appSearchItemCount = showAppHistory
+    ? appHistory.length
     : appSearchLoading
       ? 0
       : appOptions.length
@@ -1199,26 +1314,18 @@ function DispatchDialog({
     appSearchLoading,
     appSearchOpen,
     appSearchQuery,
-    showAppSearchHistory,
+    showAppHistory,
   ])
 
   const handleSelectAppOption = useCallback(
-    (option: { value: string; label: string }) => {
+    (option: DispatchAppHistoryItem) => {
       setAppId(option.value)
+      setSelectedAppLabel(option.label)
       setAppSearchQuery("")
       setAppSearchOpen(false)
       setAppSearchActiveIndex(-1)
     },
     [],
-  )
-
-  const handleSelectSearchHistory = useCallback(
-    (query: string) => {
-      setAppSearchQuery(query)
-      setAppSearchActiveIndex(-1)
-      handleAppSearch(query)
-    },
-    [handleAppSearch],
   )
 
   const handleClearAppSearch = useCallback(() => {
@@ -1228,10 +1335,10 @@ function DispatchDialog({
     appSearchInputRef.current?.focus()
   }, [handleAppSearch])
 
-  const handleDeleteSearchHistory = useCallback(
-    (query: string) => {
-      const next = deleteDispatchAppSearchHistoryItem(clientId, query)
-      setAppSearchHistory(next)
+  const handleDeleteAppHistory = useCallback(
+    (value: string) => {
+      const next = deleteDispatchAppHistoryItem(clientId, value)
+      setAppHistory(next)
       setAppSearchActiveIndex((current) => {
         if (next.length === 0) return -1
         if (current < 0) return -1
@@ -1334,9 +1441,9 @@ function DispatchDialog({
                             appSearchActiveIndex < appSearchItemCount
                           ) {
                             event.preventDefault()
-                            if (showAppSearchHistory) {
-                              handleSelectSearchHistory(
-                                appSearchHistory[appSearchActiveIndex],
+                            if (showAppHistory) {
+                              handleSelectAppOption(
+                                appHistory[appSearchActiveIndex],
                               )
                             } else {
                               handleSelectAppOption(
@@ -1371,14 +1478,14 @@ function DispatchDialog({
                       <div className="flex items-center justify-center py-6">
                         <Loader2 className="size-4 animate-spin text-muted-foreground" />
                       </div>
-                    ) : showAppSearchHistory ? (
+                    ) : showAppHistory ? (
                       <div className="py-1">
                         <div className="px-3 py-1.5 text-xs text-muted-foreground">
-                          最近搜索
+                          最近下发
                         </div>
-                        {appSearchHistory.map((query, index) => (
+                        {appHistory.map((item, index) => (
                           <div
-                            key={query}
+                            key={item.value}
                             className={cn(
                               "flex items-center gap-1 px-1",
                               appSearchActiveIndex === index && "bg-accent",
@@ -1391,11 +1498,16 @@ function DispatchDialog({
                               type="button"
                               className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-left text-sm"
                               onClick={() => {
-                                handleSelectSearchHistory(query)
+                                handleSelectAppOption(item)
                               }}
                             >
-                              <Search className="size-3.5 shrink-0 text-muted-foreground" />
-                              <span className="truncate">{query}</span>
+                              <Check className="size-3.5 shrink-0 text-muted-foreground" />
+                              <span className="min-w-0 flex-1 truncate">
+                                {item.label}
+                              </span>
+                              <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                                {item.value.slice(0, 8)}
+                              </span>
                             </button>
                             <Button
                               type="button"
@@ -1404,7 +1516,7 @@ function DispatchDialog({
                               className="size-7 shrink-0 text-muted-foreground"
                               onClick={(event) => {
                                 event.stopPropagation()
-                                handleDeleteSearchHistory(query)
+                                handleDeleteAppHistory(item.value)
                               }}
                             >
                               <X className="size-3.5" />
@@ -1457,7 +1569,10 @@ function DispatchDialog({
                 </div>
                 <Input
                   value={appId}
-                  onChange={(e) => setAppId(e.target.value)}
+                  onChange={(e) => {
+                    setAppId(e.target.value)
+                    setSelectedAppLabel("")
+                  }}
                   placeholder="请输入应用 UUID"
                   className="font-mono text-xs"
                 />
@@ -1515,7 +1630,8 @@ function Remote() {
   const [liveLogSearchQuery, setLiveLogSearchQuery] = useState("")
   const [liveLogSearchMatches, setLiveLogSearchMatches] = useState<number[]>([])
   const [liveLogSearchActiveIndex, setLiveLogSearchActiveIndex] = useState(0)
-  const [activeTab, setActiveTab] = useState("terminals")
+  const [activeTab, setActiveTab] = useState("monitor")
+  const [monitorView, setMonitorView] = useState<"cards" | "list">("cards")
   const [historySearch, setHistorySearch] = useState("")
   const [historyExecution, setHistoryExecution] =
     useState<ClientExecution | null>(null)
@@ -1532,7 +1648,13 @@ function Remote() {
   const [screenshotCapturedAt, setScreenshotCapturedAt] = useState<
     number | null
   >(null)
+  const [screenshotImageSize, setScreenshotImageSize] = useState<{
+    width: number | null
+    height: number | null
+  }>({ width: null, height: null })
   const [screenshotLoading, setScreenshotLoading] = useState(false)
+  const [remotePointerPendingCount, setRemotePointerPendingCount] = useState(0)
+  const [remoteClickModeActive, setRemoteClickModeActive] = useState(false)
   const [terminalScreenshots, setTerminalScreenshots] = useState<
     Record<string, TerminalScreenshotPreview>
   >({})
@@ -1557,6 +1679,13 @@ function Remote() {
     new Map(),
   )
   const pendingHistoryMatchPositionRef = useRef<number | null>(null)
+  const screenshotPendingRequestIdsRef = useRef<Set<string>>(new Set())
+  const screenshotPreviewRequestIdsRef = useRef<Set<string>>(new Set())
+  const screenshotDetailRequestIdsRef = useRef<Set<string>>(new Set())
+  const screenshotQuietRequestIdsRef = useRef<Set<string>>(new Set())
+  const remotePointerRequestIdsRef = useRef<Set<string>>(new Set())
+  const previewScreenshotPendingClientIdsRef = useRef<Set<string>>(new Set())
+  const terminalListRef = useRef<TerminalClientInfo[]>([])
 
   const { data: terminals, refetch: refetchTerminals } = useQuery<any[]>({
     queryKey: ["terminals"],
@@ -1574,6 +1703,10 @@ function Remote() {
   const terminalList: TerminalClientInfo[] = Array.isArray(terminals)
     ? terminals
     : []
+
+  useEffect(() => {
+    terminalListRef.current = terminalList
+  }, [terminalList])
 
   const {
     data: liveLogData,
@@ -1625,6 +1758,14 @@ function Remote() {
     [historyLogWindow?.logs],
   )
 
+  const clearPreviewScreenshotRequests = useCallback(() => {
+    screenshotPreviewRequestIdsRef.current.forEach((requestId) => {
+      screenshotPendingRequestIdsRef.current.delete(requestId)
+    })
+    screenshotPreviewRequestIdsRef.current.clear()
+    previewScreenshotPendingClientIdsRef.current.clear()
+  }, [])
+
   const handleStop = (clientId: string) => {
     send({ type: "STOP_CLIENT", clientId })
     toast.showSuccessToast?.("停止指令已发送")
@@ -1634,7 +1775,16 @@ function Remote() {
   const handleRequestScreenshot = useCallback(
     (
       terminal: TerminalClientInfo,
-      options?: { silent?: boolean; profile?: "preview" | "detail" },
+      options?: {
+        silent?: boolean
+        profile?: "preview" | "detail"
+        keepImage?: boolean
+        showLoading?: boolean
+        jpegQuality?: number
+        maxWidth?: number
+        updatePreview?: boolean
+        quiet?: boolean
+      },
     ) => {
       const clientId = terminal.clientId || (terminal as any).id
       if (!clientId) {
@@ -1643,45 +1793,89 @@ function Remote() {
       }
       const silent = options?.silent === true
       const profile = options?.profile || (silent ? "preview" : "detail")
+      const keepImage = options?.keepImage === true
+      const quiet = options?.quiet === true
+      const showLoading = options?.showLoading ?? !keepImage
+      const updatePreview = options?.updatePreview !== false
+      const isPreviewRequest = profile === "preview" && updatePreview
+      const jpegQuality =
+        options?.jpegQuality ??
+        (profile === "preview" ? PREVIEW_SCREENSHOT_JPEG_QUALITY : undefined)
+      const maxWidth =
+        options?.maxWidth ??
+        (profile === "preview" ? PREVIEW_SCREENSHOT_MAX_WIDTH : undefined)
 
       const requestId = `screenshot-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      screenshotPendingRequestIdsRef.current.add(requestId)
+      if (quiet) {
+        screenshotQuietRequestIdsRef.current.add(requestId)
+      }
       if (!silent) {
         setScreenshotTerminalId(clientId)
         setScreenshotTerminalName(
           terminal.clientName || terminal.hostname || clientId,
         )
         setScreenshotRequestId(requestId)
-        setScreenshotImageSrc(null)
-        setScreenshotCapturedAt(null)
-        setScreenshotLoading(true)
+        if (!keepImage) {
+          setScreenshotImageSrc(null)
+          setScreenshotCapturedAt(null)
+          setScreenshotImageSize({ width: null, height: null })
+        }
+        setScreenshotLoading(showLoading)
       }
-      setTerminalScreenshots((current) => ({
-        ...current,
-        [clientId]: {
-          imageSrc: current[clientId]?.imageSrc || null,
-          capturedAt: current[clientId]?.capturedAt || null,
-          loading: true,
-          error: null,
-        },
-      }))
+      if (!silent && profile === "detail") {
+        screenshotDetailRequestIdsRef.current.add(requestId)
+      }
+      if (isPreviewRequest) {
+        screenshotPreviewRequestIdsRef.current.add(requestId)
+        previewScreenshotPendingClientIdsRef.current.add(clientId)
+      }
+      if (updatePreview) {
+        setTerminalScreenshots((current) => ({
+          ...current,
+          [clientId]: {
+            imageSrc: current[clientId]?.imageSrc || null,
+            capturedAt: current[clientId]?.capturedAt || null,
+            width: current[clientId]?.width || null,
+            height: current[clientId]?.height || null,
+            loading: !current[clientId]?.imageSrc,
+            error: null,
+          },
+        }))
+      }
 
       const sent = send({
         type: "REQUEST_SCREENSHOT",
         clientId,
         requestId,
         profile,
+        ...(jpegQuality ? { jpegQuality } : {}),
+        ...(maxWidth ? { maxWidth } : {}),
       })
 
       if (!sent) {
-        if (!silent) {
+        screenshotPendingRequestIdsRef.current.delete(requestId)
+        screenshotQuietRequestIdsRef.current.delete(requestId)
+        if (isPreviewRequest) {
+          screenshotPreviewRequestIdsRef.current.delete(requestId)
+          previewScreenshotPendingClientIdsRef.current.delete(clientId)
+          return
+        }
+        screenshotDetailRequestIdsRef.current.delete(requestId)
+        if (!silent && !quiet) {
           setScreenshotLoading(false)
           toast.showErrorToast("WebSocket 未连接，无法请求截图")
+        }
+        if (!updatePreview) {
+          return
         }
         setTerminalScreenshots((current) => ({
           ...current,
           [clientId]: {
             imageSrc: current[clientId]?.imageSrc || null,
             capturedAt: current[clientId]?.capturedAt || null,
+            width: current[clientId]?.width || null,
+            height: current[clientId]?.height || null,
             loading: false,
             error: "WebSocket 未连接",
           },
@@ -1690,12 +1884,30 @@ function Remote() {
       }
 
       window.setTimeout(() => {
+        if (!screenshotPendingRequestIdsRef.current.has(requestId)) {
+          return
+        }
+        screenshotPendingRequestIdsRef.current.delete(requestId)
+        screenshotQuietRequestIdsRef.current.delete(requestId)
+        if (isPreviewRequest) {
+          screenshotPreviewRequestIdsRef.current.delete(requestId)
+          previewScreenshotPendingClientIdsRef.current.delete(clientId)
+          return
+        }
+        screenshotDetailRequestIdsRef.current.delete(requestId)
+        if (!updatePreview) {
+          if (!silent && !quiet) {
+            setScreenshotLoading(false)
+            toast.showErrorToast("截图请求超时，请确认终端客户端已更新")
+          }
+          return
+        }
         setTerminalScreenshots((current) => {
           const preview = current[clientId]
           if (!preview?.loading) {
             return current
           }
-          if (!silent) {
+          if (!silent && !quiet) {
             setScreenshotLoading(false)
             toast.showErrorToast("截图请求超时，请确认终端客户端已更新")
           }
@@ -1704,14 +1916,66 @@ function Remote() {
             [clientId]: {
               imageSrc: preview.imageSrc,
               capturedAt: preview.capturedAt,
+              width: preview.width,
+              height: preview.height,
               loading: false,
               error: "截图请求超时",
             },
           }
         })
-      }, 15000)
+      }, isPreviewRequest ? PREVIEW_SCREENSHOT_TIMEOUT : DETAIL_SCREENSHOT_TIMEOUT)
     },
     [send, toast],
+  )
+  const handleRemoteScreenshotClick = useCallback(
+    ({
+      x,
+      y,
+    }: {
+      x: number
+      y: number
+    }) => {
+      if (!screenshotTerminalId) {
+        toast.showErrorToast("未找到当前终端")
+        return
+      }
+      const requestId = `remote-pointer-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      remotePointerRequestIdsRef.current.add(requestId)
+      setRemotePointerPendingCount((current) => current + 1)
+      const sent = send({
+        type: "REMOTE_POINTER",
+        clientId: screenshotTerminalId,
+        requestId,
+        action: "click",
+        button: "left",
+        x,
+        y,
+      })
+
+      if (!sent) {
+        remotePointerRequestIdsRef.current.delete(requestId)
+        setRemotePointerPendingCount((current) => Math.max(0, current - 1))
+        toast.showErrorToast("WebSocket 未连接，无法发送远程点击")
+        return
+      }
+
+      window.setTimeout(() => {
+        setRemotePointerPendingCount((count) => {
+          if (!remotePointerRequestIdsRef.current.has(requestId)) {
+            return count
+          }
+          remotePointerRequestIdsRef.current.delete(requestId)
+          if (count <= 0) return 0
+          toast.showErrorToast("远程点击超时，请确认终端客户端已更新")
+          return Math.max(0, count - 1)
+        })
+      }, 8000)
+    },
+    [
+      screenshotTerminalId,
+      send,
+      toast,
+    ],
   )
 
   const onlineCount = terminalList.length
@@ -2049,7 +2313,11 @@ function Remote() {
 
   const handleRefresh = () => {
     void refetchTerminals()
-    if (activeTab === "monitor") {
+    if (
+      activeTab === "monitor" &&
+      monitorView === "cards" &&
+      !screenshotTerminalId
+    ) {
       terminalList.forEach((terminal) => {
         handleRequestScreenshot(terminal, { silent: true, profile: "preview" })
       })
@@ -2098,39 +2366,84 @@ function Remote() {
           return
         }
         const payload = data.payload || {}
+        const isActivePreviewRequest =
+          !!data.requestId &&
+          screenshotPreviewRequestIdsRef.current.has(data.requestId)
+        const isPreviewResponse =
+          (payload.profile || "").toLowerCase() === "preview" ||
+          isActivePreviewRequest
+        const isQuietRequest =
+          !!data.requestId &&
+          screenshotQuietRequestIdsRef.current.has(data.requestId)
+        if (data.requestId) {
+          screenshotPendingRequestIdsRef.current.delete(data.requestId)
+          screenshotPreviewRequestIdsRef.current.delete(data.requestId)
+          screenshotQuietRequestIdsRef.current.delete(data.requestId)
+        }
         const previewImageSrc =
           payload.success && payload.imageBase64
             ? `data:${payload.mimeType || "image/png"};base64,${payload.imageBase64}`
             : null
 
-        setTerminalScreenshots((current) => ({
-          ...current,
-          [data.clientId!]: {
-            imageSrc:
-              previewImageSrc || current[data.clientId!]?.imageSrc || null,
-            capturedAt:
-              payload.capturedAt || current[data.clientId!]?.capturedAt || null,
-            loading: false,
-            error:
-              payload.success && payload.imageBase64
-                ? null
-                : payload.error || "终端截图失败",
-          },
-        }))
+        if (isPreviewResponse) {
+          if (!isActivePreviewRequest) {
+            return
+          }
+          previewScreenshotPendingClientIdsRef.current.delete(data.clientId)
+          if (!payload.success || !payload.imageBase64) {
+            setTerminalScreenshots((current) => {
+              const preview = current[data.clientId!]
+              if (!preview?.loading) return current
+              return {
+                ...current,
+                [data.clientId!]: {
+                  imageSrc: preview.imageSrc,
+                  capturedAt: preview.capturedAt,
+                  width: preview.width,
+                  height: preview.height,
+                  loading: false,
+                  error: null,
+                },
+              }
+            })
+            return
+          }
+          setTerminalScreenshots((current) => ({
+            ...current,
+            [data.clientId!]: {
+              imageSrc: previewImageSrc,
+              capturedAt: payload.capturedAt || null,
+              width: payload.width || null,
+              height: payload.height || null,
+              loading: false,
+              error: null,
+            },
+          }))
+        }
 
-        if (
-          data.clientId !== screenshotTerminalId ||
-          !data.requestId ||
-          data.requestId !== screenshotRequestId
-        ) {
+        const shouldUpdateDialog =
+          data.clientId === screenshotTerminalId &&
+          !!data.requestId &&
+          (data.requestId === screenshotRequestId ||
+            screenshotDetailRequestIdsRef.current.has(data.requestId))
+        if (data.requestId) {
+          screenshotDetailRequestIdsRef.current.delete(data.requestId)
+        }
+        if (!shouldUpdateDialog) {
           return
         }
         setScreenshotLoading(false)
         if (!payload.success || !payload.imageBase64) {
-          toast.showErrorToast(payload.error || "终端截图失败")
+          if (!isQuietRequest) {
+            toast.showErrorToast(payload.error || "终端截图失败")
+          }
           return
         }
         setScreenshotCapturedAt(payload.capturedAt || Date.now())
+        setScreenshotImageSize({
+          width: payload.width || null,
+          height: payload.height || null,
+        })
         setScreenshotImageSrc(previewImageSrc)
       },
     )
@@ -2139,6 +2452,40 @@ function Remote() {
       unsubscribeScreenshot()
     }
   }, [onMessage, screenshotRequestId, screenshotTerminalId, toast])
+
+  useEffect(() => {
+    const unsubscribeRemotePointer = onMessage(
+      "REMOTE_POINTER_RESULT",
+      (data: {
+        clientId?: string
+        requestId?: string
+        payload?: RemotePointerPayload
+      }) => {
+        if (
+          data.clientId !== screenshotTerminalId ||
+          !data.requestId ||
+          !remotePointerRequestIdsRef.current.has(data.requestId)
+        ) {
+          return
+        }
+        remotePointerRequestIdsRef.current.delete(data.requestId)
+        setRemotePointerPendingCount((current) => Math.max(0, current - 1))
+        const payload = data.payload || {}
+        if (!payload.success) {
+          toast.showErrorToast(payload.error || "远程点击失败")
+          return
+        }
+      },
+    )
+
+    return () => {
+      unsubscribeRemotePointer()
+    }
+  }, [
+    onMessage,
+    screenshotTerminalId,
+    toast,
+  ])
 
   useEffect(() => {
     if (!historyExecution) {
@@ -2202,30 +2549,81 @@ function Remote() {
   ])
 
   useEffect(() => {
-    if (activeTab !== "monitor" || terminalList.length === 0) {
+    if (
+      activeTab !== "monitor" ||
+      monitorView !== "cards" ||
+      screenshotTerminalId
+    ) {
+      clearPreviewScreenshotRequests()
       return
     }
 
-    terminalList.forEach((terminal) => {
-      handleRequestScreenshot(terminal, {
-        silent: true,
-        profile: "preview",
-      })
-    })
-
-    const timer = window.setInterval(() => {
-      terminalList.forEach((terminal) => {
+    const requestPreviewFrame = () => {
+      terminalListRef.current.forEach((terminal) => {
+        const clientId = terminal.clientId || (terminal as any).id
+        if (
+          !clientId ||
+          previewScreenshotPendingClientIdsRef.current.has(clientId)
+        ) {
+          return
+        }
         handleRequestScreenshot(terminal, {
           silent: true,
           profile: "preview",
         })
       })
-    }, SCREENSHOT_REFRESH_INTERVAL)
+    }
+
+    requestPreviewFrame()
+    const timer = window.setInterval(
+      requestPreviewFrame,
+      PREVIEW_SCREENSHOT_REFRESH_INTERVAL,
+    )
+
+    return () => {
+      window.clearInterval(timer)
+      clearPreviewScreenshotRequests()
+    }
+  }, [
+    activeTab,
+    clearPreviewScreenshotRequests,
+    handleRequestScreenshot,
+    monitorView,
+    screenshotTerminalId,
+  ])
+
+  useEffect(() => {
+    if (!remoteClickModeActive || !screenshotTerminalId) {
+      return
+    }
+
+    const requestRemoteClickFrame = () => {
+      const terminal = terminalListRef.current.find((item) => {
+        const clientId = item.clientId || (item as any).id
+        return clientId === screenshotTerminalId
+      })
+      if (!terminal || screenshotDetailRequestIdsRef.current.size > 0) {
+        return
+      }
+      handleRequestScreenshot(terminal, {
+        profile: "detail",
+        keepImage: true,
+        showLoading: false,
+        updatePreview: false,
+        quiet: true,
+      })
+    }
+
+    requestRemoteClickFrame()
+    const timer = window.setInterval(
+      requestRemoteClickFrame,
+      REMOTE_POINTER_SCREENSHOT_REFRESH_INTERVAL,
+    )
 
     return () => {
       window.clearInterval(timer)
     }
-  }, [activeTab, handleRequestScreenshot, terminalList])
+  }, [handleRequestScreenshot, remoteClickModeActive, screenshotTerminalId])
 
   return (
     <div className="xbot-page">
@@ -2238,13 +2636,33 @@ function Remote() {
         <div className="xbot-table-toolbar">
           <div className="xbot-toolbar-group">
             <TabsList>
-              <TabsTrigger value="terminals">终端列表</TabsTrigger>
               <TabsTrigger value="monitor">监控预览</TabsTrigger>
               <TabsTrigger value="history">运行记录</TabsTrigger>
             </TabsList>
           </div>
 
           <div className="xbot-toolbar-group">
+            {activeTab === "monitor" && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setMonitorView((current) =>
+                    current === "cards" ? "list" : "cards",
+                  )
+                }
+                title={
+                  monitorView === "cards" ? "切换到列表视图" : "切换到卡片视图"
+                }
+              >
+                {monitorView === "cards" ? (
+                  <LayoutList className="size-4" />
+                ) : (
+                  <LayoutGrid className="size-4" />
+                )}
+                {monitorView === "cards" ? "列表视图" : "卡片视图"}
+              </Button>
+            )}
             {activeTab === "history" && (
               <div className="relative w-full sm:w-80">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -2269,130 +2687,142 @@ function Remote() {
           </div>
         </div>
 
-        <TabsContent value="terminals">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>终端</TableHead>
-                <TableHead>终端 ID</TableHead>
-                <TableHead>主机名</TableHead>
-                <TableHead>系统</TableHead>
-                <TableHead>状态</TableHead>
-                <TableHead>最后心跳</TableHead>
-                <TableHead className={cn("w-44", stickyActionHeadClass)}>
-                  操作
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {terminalList.map((terminal: any) => (
-                <TableRow key={terminal.clientId || terminal.id}>
-                  <TableCell className="py-2.5">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={cn(
-                          "inline-block size-2 shrink-0 rounded-full",
-                          isTerminalRunning(terminal)
-                            ? "bg-muted-foreground"
-                            : "bg-primary",
-                        )}
-                      />
-                      <Monitor className="size-4 shrink-0" />
-                      <span className="truncate text-xs">
-                        {getTerminalDisplayName(terminal)}
-                      </span>
-                    </div>
-                  </TableCell>
-
-                  <TableCell className="py-2.5 font-mono text-xs text-muted-foreground">
-                    {terminal.clientId || terminal.id}
-                  </TableCell>
-
-                  <TableCell className="py-2.5 text-xs text-muted-foreground">
-                    {terminal.hostname || "-"}
-                  </TableCell>
-
-                  <TableCell className="py-2.5">
-                    <Badge variant="outline" className="text-xs">
-                      {terminal.os || "未知"}
-                    </Badge>
-                  </TableCell>
-
-                  <TableCell className="py-2.5">
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "text-xs",
-                        getTerminalStatusBadgeClassName(
-                          isTerminalRunning(terminal),
-                        ),
-                      )}
-                    >
-                      {isTerminalRunning(terminal) ? "运行中" : "空闲"}
-                    </Badge>
-                  </TableCell>
-
-                  <TableCell className="py-2.5 text-xs text-muted-foreground">
-                    {terminal.lastHeartbeat
-                      ? new Date(terminal.lastHeartbeat * 1000).toLocaleString()
-                      : "-"}
-                  </TableCell>
-
-                  <TableCell className={cn("w-44 py-2.5", stickyActionCellClass)}>
-                    <TerminalActionButtons
-                      onDispatch={() =>
-                        setDispatchClient(terminal.clientId || terminal.id)
-                      }
-                      onScreenshot={() => handleRequestScreenshot(terminal)}
-                      onLiveLog={() => openLiveLogForTerminal(terminal)}
-                      onHistory={() => openHistoryForTerminal(terminal)}
-                      onStop={() =>
-                        setStopTarget(terminal.clientId || terminal.id)
-                      }
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
-
-              {terminalList.length === 0 && (
-                <TableRow>
-                  <TableCell
-                    colSpan={7}
-                    className="h-24 text-center text-muted-foreground"
-                  >
-                    暂无在线终端
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </TabsContent>
-
         <TabsContent value="monitor">
           {terminalList.length === 0 ? (
             <div className="rounded-lg border py-10 text-center text-sm text-muted-foreground">
               暂无在线终端
             </div>
+          ) : monitorView === "list" ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>终端</TableHead>
+                  <TableHead>终端 ID</TableHead>
+                  <TableHead>主机名</TableHead>
+                  <TableHead>系统</TableHead>
+                  <TableHead>状态</TableHead>
+                  <TableHead>最后心跳</TableHead>
+                  <TableHead className={cn("w-44", stickyActionHeadClass)}>
+                    操作
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {terminalList.map((terminal: any) => (
+                  <TableRow key={terminal.clientId || terminal.id}>
+                    <TableCell className="py-2.5">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={cn(
+                            "inline-block size-2 shrink-0 rounded-full",
+                            isTerminalRunning(terminal)
+                              ? "bg-emerald-500"
+                              : "bg-foreground",
+                          )}
+                        />
+                        <Monitor className="size-4 shrink-0" />
+                        <span className="truncate text-xs">
+                          {getTerminalDisplayName(terminal)}
+                        </span>
+                      </div>
+                    </TableCell>
+
+                    <TableCell className="py-2.5 font-mono text-xs text-muted-foreground">
+                      {terminal.clientId || terminal.id}
+                    </TableCell>
+
+                    <TableCell className="py-2.5 text-xs text-muted-foreground">
+                      {terminal.hostname || "-"}
+                    </TableCell>
+
+                    <TableCell className="py-2.5">
+                      <Badge variant="outline" className="text-xs">
+                        {terminal.os || "未知"}
+                      </Badge>
+                    </TableCell>
+
+                    <TableCell className="py-2.5">
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "text-xs",
+                          getTerminalStatusBadgeClassName(
+                            isTerminalRunning(terminal),
+                          ),
+                        )}
+                      >
+                        {isTerminalRunning(terminal) ? "运行中" : "空闲"}
+                      </Badge>
+                    </TableCell>
+
+                    <TableCell className="py-2.5 text-xs text-muted-foreground">
+                      {terminal.lastHeartbeat
+                        ? new Date(terminal.lastHeartbeat * 1000).toLocaleString()
+                        : "-"}
+                    </TableCell>
+
+                    <TableCell
+                      className={cn("w-44 py-2.5", stickyActionCellClass)}
+                    >
+                      <TerminalActionButtons
+                        onDispatch={() =>
+                          setDispatchClient(terminal.clientId || terminal.id)
+                        }
+                        onScreenshot={() => handleRequestScreenshot(terminal)}
+                        onLiveLog={() => openLiveLogForTerminal(terminal)}
+                        onHistory={() => openHistoryForTerminal(terminal)}
+                        onStop={() =>
+                          setStopTarget(terminal.clientId || terminal.id)
+                        }
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
               {terminalList.map((terminal) => {
                 const clientId = terminal.clientId || (terminal as any).id
                 const isRunning = isTerminalRunning(terminal)
                 const preview = terminalScreenshots[clientId] || {
                   imageSrc: null,
                   capturedAt: null,
+                  width: null,
+                  height: null,
                   loading: false,
                   error: null,
                 }
                 const terminalName =
                   terminal.clientName || terminal.hostname || clientId
+                const previewUpdatedText = preview.capturedAt
+                  ? new Date(preview.capturedAt).toLocaleTimeString("zh-CN", {
+                      hour12: false,
+                    })
+                  : "-"
+                const lastHeartbeatText = terminal.lastHeartbeat
+                  ? new Date(terminal.lastHeartbeat * 1000).toLocaleString(
+                      "zh-CN",
+                      { hour12: false },
+                    )
+                  : "-"
                 const openPreview = () => {
                   setScreenshotTerminalId(clientId)
                   setScreenshotTerminalName(terminalName)
                   setScreenshotRequestId(null)
                   setScreenshotImageSrc(preview.imageSrc)
                   setScreenshotCapturedAt(preview.capturedAt)
-                  setScreenshotLoading(preview.loading)
+                  setScreenshotImageSize({
+                    width: preview.width,
+                    height: preview.height,
+                  })
+                  setScreenshotLoading(true)
+                  handleRequestScreenshot(terminal, {
+                    profile: "detail",
+                    keepImage: true,
+                    showLoading: true,
+                    updatePreview: false,
+                  })
                 }
 
                 return (
@@ -2405,9 +2835,7 @@ function Remote() {
                         role="button"
                         tabIndex={0}
                         className="group block w-full cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                        onClick={() => {
-                          openPreview()
-                        }}
+                        onClick={openPreview}
                         onKeyDown={(event) => {
                           if (event.key === "Enter" || event.key === " ") {
                             event.preventDefault()
@@ -2418,13 +2846,16 @@ function Remote() {
                         <div className="relative aspect-video overflow-hidden bg-muted">
                           <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 bg-linear-to-b from-background/80 via-background/35 to-transparent p-2">
                             <div className="min-w-0 rounded-md bg-background/75 px-2 py-1 backdrop-blur-sm">
-                              <div className="flex min-w-0 items-center gap-2">
+                              <div
+                                className="flex min-w-0 items-center gap-2"
+                                title={`${isRunning ? "运行中" : "空闲"}，最后心跳 ${lastHeartbeatText}`}
+                              >
                                 <span
                                   className={cn(
                                     "inline-block size-2 shrink-0 rounded-full",
                                     isRunning
-                                      ? "bg-muted-foreground"
-                                      : "bg-primary",
+                                      ? "bg-emerald-500"
+                                      : "bg-foreground",
                                   )}
                                 />
                                 <span className="truncate text-xs font-medium">
@@ -2433,14 +2864,6 @@ function Remote() {
                               </div>
                             </div>
                             <div className="flex shrink-0 items-center gap-1.5">
-                              <Badge
-                                variant="outline"
-                                className={getTerminalStatusOverlayBadgeClassName(
-                                  isRunning,
-                                )}
-                              >
-                                {isRunning ? "运行中" : "空闲"}
-                              </Badge>
                               <Button
                                 type="button"
                                 variant="secondary"
@@ -2460,30 +2883,17 @@ function Remote() {
                             </div>
                           </div>
 
-                          <div className="absolute inset-x-0 bottom-0 z-10 bg-linear-to-t from-background/85 via-background/45 to-transparent px-3 py-2">
-                            <div className="flex items-center justify-between gap-3 text-[11px] text-background-foreground/90">
-                              <span className="min-w-0 truncate font-mono">
-                                {clientId}
-                              </span>
-                              <span className="shrink-0">
-                                {preview.capturedAt
-                                  ? `更新 ${new Date(preview.capturedAt).toLocaleTimeString("zh-CN", { hour12: false })}`
-                                  : "点击查看"}
-                              </span>
-                            </div>
-                          </div>
-
-                          {preview.loading ? (
-                            <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
-                              <Loader2 className="size-4 animate-spin" />
-                              正在刷新截图...
-                            </div>
-                          ) : preview.imageSrc ? (
+                          {preview.imageSrc ? (
                             <img
                               src={preview.imageSrc}
                               alt={`${terminalName} 监控预览`}
                               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                             />
+                          ) : preview.loading ? (
+                            <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
+                              <Loader2 className="size-4 animate-spin" />
+                              正在请求截图...
+                            </div>
                           ) : (
                             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
                               {preview.error || "暂未获取到截图"}
@@ -2494,20 +2904,17 @@ function Remote() {
                     </div>
 
                     <div className="flex flex-col gap-2 border-t px-3 py-3">
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                        <span className="truncate">
-                          主机名 {terminal.hostname || "-"}
-                        </span>
-                        <span className="truncate">系统 {terminal.os || "未知"}</span>
-                        <span className="truncate">
-                          心跳{" "}
-                          {terminal.lastHeartbeat
-                            ? new Date(
-                                terminal.lastHeartbeat * 1000,
-                              ).toLocaleString("zh-CN", {
-                                hour12: false,
-                              })
-                            : "-"}
+                      <div className="flex min-w-0 items-center justify-between gap-3 text-xs text-muted-foreground">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          <span className="truncate">
+                            主机名 {terminal.hostname || "-"}
+                          </span>
+                          <span className="truncate">
+                            系统 {terminal.os || "未知"}
+                          </span>
+                        </div>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          更新 {previewUpdatedText}
                         </span>
                       </div>
 
@@ -2515,23 +2922,17 @@ function Remote() {
                         <TerminalActionButtons
                           size="icon"
                           onDispatch={() => setDispatchClient(clientId)}
-                          onScreenshot={() => handleRequestScreenshot(terminal)}
+                          onScreenshot={openPreview}
                           onLiveLog={() => openLiveLogForTerminal(terminal)}
                           onHistory={() => openHistoryForTerminal(terminal)}
                           onStop={() => setStopTarget(clientId)}
                         />
-
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 shrink-0 px-2 text-xs text-muted-foreground"
-                          onClick={() => {
-                            openPreview()
-                          }}
+                        <span
+                          className="shrink-0 font-mono text-[11px] text-muted-foreground"
+                          title={`终端 ID ${clientId}`}
                         >
-                          查看大图
-                        </Button>
+                          {String(clientId).slice(0, 8)}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -2784,7 +3185,16 @@ function Remote() {
             setScreenshotRequestId(null)
             setScreenshotImageSrc(null)
             setScreenshotCapturedAt(null)
+            setScreenshotImageSize({ width: null, height: null })
             setScreenshotLoading(false)
+            setRemoteClickModeActive(false)
+            screenshotDetailRequestIdsRef.current.forEach((requestId) => {
+              screenshotPendingRequestIdsRef.current.delete(requestId)
+              screenshotQuietRequestIdsRef.current.delete(requestId)
+            })
+            screenshotDetailRequestIdsRef.current.clear()
+            setRemotePointerPendingCount(0)
+            remotePointerRequestIdsRef.current.clear()
           }
         }}
         onRefresh={() => {
@@ -2798,10 +3208,16 @@ function Remote() {
           }
           handleRequestScreenshot(terminal, { profile: "detail" })
         }}
+        onRemoteClick={handleRemoteScreenshotClick}
+        onRemoteClickModeChange={setRemoteClickModeActive}
         terminalName={screenshotTerminalName}
         imageSrc={screenshotImageSrc}
         capturedAt={screenshotCapturedAt}
+        imageWidth={screenshotImageSize.width}
+        imageHeight={screenshotImageSize.height}
         isLoading={screenshotLoading}
+        remoteClickEnabled={!!screenshotTerminalId && !screenshotLoading}
+        remoteClickPending={remotePointerPendingCount > 0}
       />
 
       <AlertDialog open={!!stopTarget} onOpenChange={() => setStopTarget(null)}>
