@@ -372,6 +372,176 @@ def send_mouse_click(x: int, y: int, button: str = "left"):
     user32.mouse_event(up_flag, 0, 0, 0, 0)
 
 
+def send_keyboard_text(text: str, press_enter: bool = True):
+    """Type Unicode text into the active window and optionally press Enter."""
+    import ctypes
+    from ctypes import wintypes
+
+    if not isinstance(text, str):
+        text = str(text)
+    if not text and not press_enter:
+        return
+
+    user32 = ctypes.windll.user32
+    input_keyboard = 1
+    keyeventf_keyup = 0x0002
+    keyeventf_unicode = 0x0004
+    vk_return = 0x0D
+    ulong_ptr = ctypes.c_ulonglong if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_ulong
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ("wVk", wintypes.WORD),
+            ("wScan", wintypes.WORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ulong_ptr),
+        ]
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ("dx", wintypes.LONG),
+            ("dy", wintypes.LONG),
+            ("mouseData", wintypes.DWORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ulong_ptr),
+        ]
+
+    class HARDWAREINPUT(ctypes.Structure):
+        _fields_ = [
+            ("uMsg", wintypes.DWORD),
+            ("wParamL", wintypes.WORD),
+            ("wParamH", wintypes.WORD),
+        ]
+
+    class INPUT_UNION(ctypes.Union):
+        _fields_ = [
+            ("mi", MOUSEINPUT),
+            ("ki", KEYBDINPUT),
+            ("hi", HARDWAREINPUT),
+        ]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("u", INPUT_UNION)]
+
+    def make_key_input(vk: int, scan: int, flags: int) -> INPUT:
+        item = INPUT()
+        item.type = input_keyboard
+        item.u.ki = KEYBDINPUT(vk, scan, flags, 0, 0)
+        return item
+
+    inputs = []
+    encoded_text = text.encode("utf-16-le")
+    utf16_units = [
+        int.from_bytes(encoded_text[index:index + 2], "little")
+        for index in range(0, len(encoded_text), 2)
+    ]
+    for unit in utf16_units:
+        inputs.append(make_key_input(0, unit, keyeventf_unicode))
+        inputs.append(make_key_input(0, unit, keyeventf_unicode | keyeventf_keyup))
+    if press_enter:
+        inputs.append(make_key_input(vk_return, 0, 0))
+        inputs.append(make_key_input(vk_return, 0, keyeventf_keyup))
+
+    if not inputs:
+        return
+    input_array = (INPUT * len(inputs))(*inputs)
+    user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+    user32.SendInput.restype = wintypes.UINT
+    sent = user32.SendInput(len(inputs), input_array, ctypes.sizeof(INPUT))
+    if sent != len(inputs):
+        raise ctypes.WinError()
+
+
+def send_keyboard_keys(sequence: list[tuple[int, bool]]):
+    """Send virtual-key down/up events to the active window."""
+    import ctypes
+    from ctypes import wintypes
+
+    if not sequence:
+        return
+
+    user32 = ctypes.windll.user32
+    input_keyboard = 1
+    keyeventf_keyup = 0x0002
+    ulong_ptr = ctypes.c_ulonglong if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_ulong
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ("wVk", wintypes.WORD),
+            ("wScan", wintypes.WORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ulong_ptr),
+        ]
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ("dx", wintypes.LONG),
+            ("dy", wintypes.LONG),
+            ("mouseData", wintypes.DWORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ulong_ptr),
+        ]
+
+    class HARDWAREINPUT(ctypes.Structure):
+        _fields_ = [
+            ("uMsg", wintypes.DWORD),
+            ("wParamL", wintypes.WORD),
+            ("wParamH", wintypes.WORD),
+        ]
+
+    class INPUT_UNION(ctypes.Union):
+        _fields_ = [
+            ("mi", MOUSEINPUT),
+            ("ki", KEYBDINPUT),
+            ("hi", HARDWAREINPUT),
+        ]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("u", INPUT_UNION)]
+
+    inputs = []
+    for vk, is_key_up in sequence:
+        item = INPUT()
+        item.type = input_keyboard
+        item.u.ki = KEYBDINPUT(int(vk), 0, keyeventf_keyup if is_key_up else 0, 0, 0)
+        inputs.append(item)
+
+    input_array = (INPUT * len(inputs))(*inputs)
+    user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+    user32.SendInput.restype = wintypes.UINT
+    sent = user32.SendInput(len(inputs), input_array, ctypes.sizeof(INPUT))
+    if sent != len(inputs):
+        raise ctypes.WinError()
+
+
+def send_keyboard_backspace(count: int = 1):
+    count = max(1, min(int(count), 100))
+    vk_back = 0x08
+    sequence = []
+    for _ in range(count):
+        sequence.append((vk_back, False))
+        sequence.append((vk_back, True))
+    send_keyboard_keys(sequence)
+
+
+def send_keyboard_select_all_delete():
+    vk_control = 0x11
+    vk_a = 0x41
+    sequence = [
+        (vk_control, False),
+        (vk_a, False),
+        (vk_a, True),
+        (vk_control, True),
+    ]
+    send_keyboard_keys(sequence)
+    time.sleep(0.03)
+    send_keyboard_backspace(1)
+
+
 def run_command(cmd):
     """执行命令并返回结构化结果（不含 ShadowBot 任务等待）"""
     debug_log(f"[DEBUG run_command ENTRY] cmd={cmd!r}")
@@ -1989,6 +2159,73 @@ class MainWindow(QMainWindow):
                 "payload": payload,
             })
 
+    def _handle_remote_text(self, data: dict):
+        request_id = data.get("requestId", "")
+        text = data.get("text", "")
+        if not isinstance(text, str):
+            text = str(text)
+        try:
+            send_keyboard_text(text, press_enter=True)
+            payload = {
+                "success": True,
+                "textLength": len(text),
+            }
+            self._log_msg(f"[REMOTE_TEXT] typed {len(text)} chars and pressed Enter")
+        except Exception as e:
+            payload = {
+                "success": False,
+                "textLength": len(text),
+                "error": str(e),
+            }
+            self._log_msg(f"[REMOTE_TEXT] failed: {e}")
+
+        ws_thread = self.ws_thread
+        if ws_thread:
+            self._send_ws_message({
+                "type": "REMOTE_TEXT_RESULT",
+                "clientId": ws_thread.client_id,
+                "requestId": request_id,
+                "payload": payload,
+            })
+
+    def _handle_remote_key(self, data: dict):
+        request_id = data.get("requestId", "")
+        action = str(data.get("action", "") or "").lower()
+        try:
+            count = int(data.get("count", 1) or 1)
+        except (TypeError, ValueError):
+            count = 1
+        try:
+            if action == "backspace":
+                send_keyboard_backspace(count)
+            elif action == "clear":
+                send_keyboard_select_all_delete()
+            else:
+                raise RuntimeError(f"不支持的远程按键动作: {action}")
+            payload = {
+                "success": True,
+                "action": action,
+                "count": count,
+            }
+            self._log_msg(f"[REMOTE_KEY] {action}")
+        except Exception as e:
+            payload = {
+                "success": False,
+                "action": action,
+                "count": count,
+                "error": str(e),
+            }
+            self._log_msg(f"[REMOTE_KEY] failed: {e}")
+
+        ws_thread = self.ws_thread
+        if ws_thread:
+            self._send_ws_message({
+                "type": "REMOTE_KEY_RESULT",
+                "clientId": ws_thread.client_id,
+                "requestId": request_id,
+                "payload": payload,
+            })
+
     def _start_shadowbot_wait(
         self,
         robot_uuid: str | None,
@@ -2114,6 +2351,14 @@ class MainWindow(QMainWindow):
 
             if kind == "REMOTE_POINTER":
                 self._handle_remote_pointer(d)
+                return
+
+            if kind == "REMOTE_TEXT":
+                self._handle_remote_text(d)
+                return
+
+            if kind == "REMOTE_KEY":
+                self._handle_remote_key(d)
                 return
 
             if kind == "CMD_START":

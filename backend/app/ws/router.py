@@ -931,6 +931,95 @@ async def websocket_endpoint(websocket: WebSocket):
                     "timestamp": int(time.time() * 1000),
                 })
 
+            elif msg_type == "REMOTE_TEXT" and role == "admin":
+                target = data.get("clientId", "")
+                request_id = data.get("requestId", "")
+                text = data.get("text", "")
+                if not target:
+                    await websocket.send_text(json.dumps({
+                        "type": "REMOTE_TEXT_RESULT",
+                        "clientId": "",
+                        "requestId": request_id,
+                        "payload": {
+                            "success": False,
+                            "error": "clientId 不能为空",
+                        },
+                        "timestamp": int(time.time() * 1000),
+                    }))
+                else:
+                    sent = await manager.send_to_client(target, {
+                        "type": "REMOTE_TEXT",
+                        "requestId": request_id,
+                        "text": text if isinstance(text, str) else str(text),
+                        "timestamp": int(time.time() * 1000),
+                    })
+                    if not sent:
+                        await websocket.send_text(json.dumps({
+                            "type": "REMOTE_TEXT_RESULT",
+                            "clientId": target,
+                            "requestId": request_id,
+                            "payload": {
+                                "success": False,
+                                "error": "终端不在线",
+                            },
+                            "timestamp": int(time.time() * 1000),
+                        }))
+
+            elif msg_type == "REMOTE_TEXT_RESULT" and role == "client":
+                payload = data.get("payload", {})
+                await manager.broadcast_to_admins({
+                    "type": "REMOTE_TEXT_RESULT",
+                    "clientId": client_id,
+                    "requestId": data.get("requestId", ""),
+                    "payload": payload if isinstance(payload, dict) else {},
+                    "timestamp": int(time.time() * 1000),
+                })
+
+            elif msg_type == "REMOTE_KEY" and role == "admin":
+                target = data.get("clientId", "")
+                request_id = data.get("requestId", "")
+                action = data.get("action", "")
+                if not target:
+                    await websocket.send_text(json.dumps({
+                        "type": "REMOTE_KEY_RESULT",
+                        "clientId": "",
+                        "requestId": request_id,
+                        "payload": {
+                            "success": False,
+                            "error": "clientId 不能为空",
+                        },
+                        "timestamp": int(time.time() * 1000),
+                    }))
+                else:
+                    sent = await manager.send_to_client(target, {
+                        "type": "REMOTE_KEY",
+                        "requestId": request_id,
+                        "action": action if isinstance(action, str) else str(action),
+                        "count": data.get("count", 1),
+                        "timestamp": int(time.time() * 1000),
+                    })
+                    if not sent:
+                        await websocket.send_text(json.dumps({
+                            "type": "REMOTE_KEY_RESULT",
+                            "clientId": target,
+                            "requestId": request_id,
+                            "payload": {
+                                "success": False,
+                                "error": "终端不在线",
+                            },
+                            "timestamp": int(time.time() * 1000),
+                        }))
+
+            elif msg_type == "REMOTE_KEY_RESULT" and role == "client":
+                payload = data.get("payload", {})
+                await manager.broadcast_to_admins({
+                    "type": "REMOTE_KEY_RESULT",
+                    "clientId": client_id,
+                    "requestId": data.get("requestId", ""),
+                    "payload": payload if isinstance(payload, dict) else {},
+                    "timestamp": int(time.time() * 1000),
+                })
+
             elif msg_type == "ENGINE_STATUS" and role == "client":
                 # 兼容旧格式 payload.{status} 和新格式 status.{status}
                 engine_status = data.get("payload", data.get("status", data.get("data", {})))
