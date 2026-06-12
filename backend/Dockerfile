@@ -18,7 +18,7 @@ ENV UV_COMPILE_BYTECODE=1
 # uv Cache
 # Ref: https://docs.astral.sh/uv/guides/integration/docker/#caching
 ENV UV_LINK_MODE=copy
-ARG UV_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+ARG UV_INDEX_URL=https://mirrors.aliyun.com/pypi/simple
 ENV UV_DEFAULT_INDEX=${UV_INDEX_URL}
 
 WORKDIR /app/

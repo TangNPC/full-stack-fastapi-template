@@ -101,7 +101,7 @@ import { cn } from "@/lib/utils"
 const POLL_INTERVAL = 5000
 const HISTORY_LOG_PAGE_SIZE = 500
 const HISTORY_LOG_REFRESH_INTERVAL = 3000
-const REMOTE_POINTER_SCREENSHOT_REFRESH_INTERVAL = 1000
+const DETAIL_SCREENSHOT_REFRESH_INTERVAL = 200
 const PREVIEW_SCREENSHOT_REFRESH_INTERVAL = 2000
 const PREVIEW_SCREENSHOT_TIMEOUT = 3000
 const DETAIL_SCREENSHOT_TIMEOUT = 15000
@@ -636,7 +636,7 @@ function ScreenshotPreviewDialog({
             handleRemoteTextSubmit()
           }}
           placeholder="输入内容后回车发送"
-          className="h-9 min-w-[12rem] flex-1"
+          className="h-9 min-w-48 flex-1"
         />
         <Tooltip>
           <TooltipTrigger asChild>
@@ -2177,6 +2177,10 @@ function Remote() {
     [screenshotTerminalId, send, toast],
   )
 
+  const handleRemoteClickModeChange = useCallback((enabled: boolean) => {
+    setRemoteClickModeActive(enabled)
+  }, [])
+
   const onlineCount = terminalList.length
   const isHistoryDialogOpen = !!historyExecution
   const isLiveDialogOpen = !!liveLogClientId
@@ -2850,11 +2854,11 @@ function Remote() {
   ])
 
   useEffect(() => {
-    if (!remoteClickModeActive || !screenshotTerminalId) {
+    if (!screenshotTerminalId || !remoteClickModeActive) {
       return
     }
 
-    const requestRemoteClickFrame = () => {
+    const requestDetailFrame = () => {
       const terminal = terminalListRef.current.find((item) => {
         const clientId = item.clientId || (item as any).id
         return clientId === screenshotTerminalId
@@ -2871,10 +2875,10 @@ function Remote() {
       })
     }
 
-    requestRemoteClickFrame()
+    requestDetailFrame()
     const timer = window.setInterval(
-      requestRemoteClickFrame,
-      REMOTE_POINTER_SCREENSHOT_REFRESH_INTERVAL,
+      requestDetailFrame,
+      DETAIL_SCREENSHOT_REFRESH_INTERVAL,
     )
 
     return () => {
@@ -3468,7 +3472,7 @@ function Remote() {
           handleRequestScreenshot(terminal, { profile: "detail" })
         }}
         onRemoteClick={handleRemoteScreenshotClick}
-        onRemoteClickModeChange={setRemoteClickModeActive}
+        onRemoteClickModeChange={handleRemoteClickModeChange}
         onRemoteTextSend={handleRemoteTextSend}
         onRemoteKeySend={handleRemoteKeySend}
         terminalName={screenshotTerminalName}

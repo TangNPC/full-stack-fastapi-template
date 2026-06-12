@@ -5,7 +5,7 @@ import {
   QueryClientProvider,
 } from "@tanstack/react-query"
 import { createRouter, RouterProvider } from "@tanstack/react-router"
-import { StrictMode } from "react"
+import { lazy, StrictMode, Suspense } from "react"
 import ReactDOM from "react-dom/client"
 import { ApiError, OpenAPI } from "./client"
 import { ThemeProvider } from "./components/theme-provider"
@@ -82,11 +82,35 @@ declare module "@tanstack/react-router" {
   }
 }
 
+const showDevtools = import.meta.env.DEV
+const TanStackRouterDevtools = lazy(async () => {
+  const mod = await import("@tanstack/react-router-devtools")
+  return { default: mod.TanStackRouterDevtools }
+})
+const ReactQueryDevtools = lazy(async () => {
+  const mod = await import("@tanstack/react-query-devtools")
+  return { default: mod.ReactQueryDevtools }
+})
+
+function Devtools() {
+  if (!showDevtools) {
+    return null
+  }
+
+  return (
+    <Suspense fallback={null}>
+      <TanStackRouterDevtools router={router} position="bottom-right" />
+      <ReactQueryDevtools initialIsOpen={false} />
+    </Suspense>
+  )
+}
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
+        <Devtools />
         <Toaster richColors closeButton />
       </QueryClientProvider>
     </ThemeProvider>
