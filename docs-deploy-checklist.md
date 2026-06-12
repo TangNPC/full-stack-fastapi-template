@@ -73,6 +73,12 @@ Then upload both files to the server:
 - `release/xbot_server_fastapi_deploy.tar.gz`
 - `release/xbot-images.tar.gz`
 
+If `scp` stalls on a large image archive, prefer `rsync` so the upload can resume:
+
+```bash
+rsync -avP release/xbot-images.tar.gz root@your-server:/root/code/app/release/
+```
+
 Extract the code package on the server, place your real `.env` in the project root, then run:
 
 ```bash
