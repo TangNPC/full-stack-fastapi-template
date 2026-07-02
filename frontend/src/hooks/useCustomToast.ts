@@ -9,7 +9,7 @@ const useCustomToast = () => {
   }, [])
 
   const showErrorToast = useCallback((description: string) => {
-    toast.error("Something went wrong!", {
+    toast.error("操作失败", {
       description,
     })
   }, [])

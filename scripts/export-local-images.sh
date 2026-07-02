@@ -27,11 +27,11 @@ if [[ ! -f "${ENV_FILE}" ]]; then
 fi
 
 case "${DEPLOY_MODE}" in
-  full|backend|frontend)
+  full|app|backend|frontend)
     ;;
   *)
     echo "invalid deploy mode: ${DEPLOY_MODE}"
-    echo "expected one of: full, backend, frontend"
+    echo "expected one of: full, app, backend, frontend"
     exit 1
     ;;
 esac
@@ -53,6 +53,12 @@ case "${DEPLOY_MODE}" in
       "${POSTGRES_IMAGE}"
       "${REDIS_IMAGE}"
       "${ADMINER_IMAGE}"
+    )
+    ;;
+  app)
+    IMAGES=(
+      "${BACKEND_IMAGE}"
+      "${FRONTEND_IMAGE}"
     )
     ;;
   backend)

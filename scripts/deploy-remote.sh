@@ -31,10 +31,11 @@ SSH_COMPRESSION="${DEPLOY_SSH_COMPRESSION:-no}"
 usage() {
   cat <<'EOF'
 Usage:
-  DEPLOY_MODE=full|frontend|backend bash scripts/deploy-remote.sh [local-env-file] [user@host] [remote-dir] [remote-env-file] [package-name] [image-archive-name]
+  DEPLOY_MODE=full|app|frontend|backend bash scripts/deploy-remote.sh [local-env-file] [user@host] [remote-dir] [remote-env-file] [package-name] [image-archive-name]
 
 Examples:
   bash scripts/deploy-remote.sh .env.deploy root@192.168.1.10 /opt/fastapi_xbot .env
+  DEPLOY_MODE=app bash scripts/deploy-remote.sh .env.deploy root@192.168.1.10
   DEPLOY_MODE=frontend bash scripts/deploy-remote.sh .env.deploy root@192.168.1.10
   DEPLOY_MODE=backend bash scripts/deploy-remote.sh
 
@@ -212,7 +213,7 @@ upload_file() {
 }
 
 case "${DEPLOY_MODE}" in
-  full|backend|frontend)
+  full|app|backend|frontend)
     ;;
   *)
     echo "invalid DEPLOY_MODE: ${DEPLOY_MODE}"
@@ -305,6 +306,28 @@ if [[ "${DEPLOY_MODE}" == "full" ]]; then
     tar -xzf '${PACKAGE_NAME}'
     bash scripts/server-load-and-up.sh '${REMOTE_ENV_FILE}' '${REMOTE_DIR}/${IMAGE_ARCHIVE_NAME}'
     docker compose --env-file '${REMOTE_ENV_FILE}' -f compose.yml ps
+  "
+elif [[ "${DEPLOY_MODE}" == "app" ]]; then
+  IMAGE_ARCHIVE_PATH="${RELEASE_DIR}/xbot-app-only.tar.gz"
+
+  echo "Step 2/4: export backend and frontend images"
+  bash "${ROOT_DIR}/scripts/export-local-images.sh" "${ENV_FILE}" "${IMAGE_ARCHIVE_PATH}" app
+
+  echo "Step 3/4: upload app images"
+  ssh "${SSH_OPTS[@]}" "${REMOTE_HOST}" "mkdir -p '${REMOTE_DIR}'"
+  upload_file "${IMAGE_ARCHIVE_PATH}" "${REMOTE_DIR}"
+  if [[ "${SYNC_REMOTE_ENV}" == "1" ]]; then
+    upload_file "${ENV_FILE}" "${REMOTE_DIR}"
+    ssh "${SSH_OPTS[@]}" "${REMOTE_HOST}" "mv '${REMOTE_DIR}/$(basename "${ENV_FILE}")' '${REMOTE_DIR}/${REMOTE_ENV_FILE}'"
+  fi
+
+  echo "Step 4/4: recreate app services on remote"
+  ssh "${SSH_OPTS[@]}" "${REMOTE_HOST}" "
+    set -euo pipefail
+    cd '${REMOTE_DIR}'
+    docker load -i '${REMOTE_DIR}/$(basename "${IMAGE_ARCHIVE_PATH}")'
+    docker compose --env-file '${REMOTE_ENV_FILE}' -f compose.yml up -d --no-build --force-recreate prestart backend frontend
+    docker compose --env-file '${REMOTE_ENV_FILE}' -f compose.yml ps prestart backend frontend
   "
 elif [[ "${DEPLOY_MODE}" == "frontend" ]]; then
   IMAGE_ARCHIVE_PATH="${RELEASE_DIR}/xbot-frontend-only.tar.gz"

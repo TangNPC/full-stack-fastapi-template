@@ -1,6 +1,6 @@
 # Stage 0, "build-stage", based on Bun, to build and compile the frontend
 ARG BUN_IMAGE=docker.m.daocloud.io/oven/bun:1
-ARG NGINX_IMAGE=docker.m.daocloud.io/library/nginx:1
+ARG NGINX_IMAGE=docker.m.daocloud.io/library/nginx:alpine
 FROM ${BUN_IMAGE} AS build-stage
 
 WORKDIR /app

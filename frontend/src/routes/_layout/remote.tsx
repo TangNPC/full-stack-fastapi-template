@@ -97,6 +97,7 @@ import { useAdminWebSocket } from "@/hooks/useAdminWebSocket"
 import useCustomToast from "@/hooks/useCustomToast"
 import { requirePermission } from "@/lib/route-permissions"
 import { cn } from "@/lib/utils"
+import { extractErrorMessage } from "@/utils"
 
 const POLL_INTERVAL = 5000
 const HISTORY_LOG_PAGE_SIZE = 500
@@ -1390,7 +1391,7 @@ function DispatchDialog({
           ) {
             return
           }
-          toast.showErrorToast?.(error?.message || "搜索应用失败")
+          toast.showErrorToast?.(extractErrorMessage(error))
           setAppOptions([])
         } finally {
           if (
@@ -1430,6 +1431,12 @@ function DispatchDialog({
     appSearchQuery,
     showAppHistory,
   ])
+
+  useEffect(() => {
+    if (!appSearchOpen) return
+
+    window.setTimeout(() => appSearchInputRef.current?.focus(), 0)
+  }, [appSearchOpen])
 
   const handleSelectAppOption = useCallback(
     (option: DispatchAppHistoryItem) => {
@@ -1507,6 +1514,14 @@ function DispatchDialog({
                 <PopoverContent
                   className="w-(--radix-popover-trigger-width) p-0"
                   align="start"
+                  portal={false}
+                  onOpenAutoFocus={(event) => {
+                    event.preventDefault()
+                    appSearchInputRef.current?.focus()
+                  }}
+                  onPointerDown={(event) => {
+                    event.stopPropagation()
+                  }}
                 >
                   <div className="flex items-center gap-2 border-b px-3">
                     <Search className="size-4 shrink-0 opacity-50" />

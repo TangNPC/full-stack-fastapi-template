@@ -1,16 +1,18 @@
 import { AxiosError } from "axios"
 import type { ApiError } from "./client"
 
-function extractErrorMessage(err: ApiError): string {
+export function extractErrorMessage(err: unknown): string {
   if (err instanceof AxiosError) {
     return err.message
   }
 
-  const errDetail = (err.body as any)?.detail
+  const errDetail = ((err as ApiError)?.body as any)?.detail
   if (Array.isArray(errDetail) && errDetail.length > 0) {
     return errDetail[0].msg
   }
-  return errDetail || "Something went wrong."
+  if (errDetail) return String(errDetail)
+  if (err instanceof Error) return err.message
+  return "操作失败"
 }
 
 export const handleError = function (

@@ -26,11 +26,11 @@ if [[ ! -f "${ENV_FILE}" ]]; then
 fi
 
 case "${DEPLOY_MODE}" in
-  full|backend|frontend)
+  full|app|backend|frontend)
     ;;
   *)
     echo "invalid deploy mode: ${DEPLOY_MODE}"
-    echo "expected one of: full, backend, frontend"
+    echo "expected one of: full, app, backend, frontend"
     exit 1
     ;;
 esac
@@ -41,12 +41,12 @@ set +a
 
 BACKEND_IMAGE="${DOCKER_IMAGE_BACKEND:-xbot-backend}:${TAG:-latest}"
 FRONTEND_IMAGE="${DOCKER_IMAGE_FRONTEND:-xbot-frontend}:${TAG:-latest}"
-PYTHON_IMAGE="${PYTHON_IMAGE:-docker.m.daocloud.io/library/python:3.10}"
+PYTHON_IMAGE="${PYTHON_IMAGE:-docker.m.daocloud.io/library/python:3.10-slim}"
 UV_IMAGE="${UV_IMAGE:-ghcr.nju.edu.cn/astral-sh/uv:0.9.26}"
 UV_INDEX_URL="${UV_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple}"
 BUN_IMAGE="${BUN_IMAGE:-docker.m.daocloud.io/oven/bun:1}"
 BUN_REGISTRY="${BUN_REGISTRY:-https://registry.npmmirror.com}"
-NGINX_IMAGE="${NGINX_IMAGE:-docker.m.daocloud.io/library/nginx:1}"
+NGINX_IMAGE="${NGINX_IMAGE:-docker.m.daocloud.io/library/nginx:alpine}"
 
 if [[ -n "${VITE_API_URL:-}" ]]; then
   FRONTEND_API_URL="${VITE_API_URL}"
@@ -74,11 +74,11 @@ build_backend() {
     "${ROOT_DIR}"
 }
 
-if [[ "${DEPLOY_MODE}" == "full" || "${DEPLOY_MODE}" == "backend" ]]; then
+if [[ "${DEPLOY_MODE}" == "full" || "${DEPLOY_MODE}" == "app" || "${DEPLOY_MODE}" == "backend" ]]; then
   echo "Building backend image..."
   if ! build_backend "${PYTHON_IMAGE}" "${UV_IMAGE}"; then
     echo "Primary backend base images failed, retrying with public defaults..."
-    build_backend "python:3.10" "ghcr.io/astral-sh/uv:0.9.26"
+    build_backend "python:3.10-slim" "ghcr.io/astral-sh/uv:0.9.26"
   fi
 fi
 
@@ -95,11 +95,11 @@ build_frontend() {
     "${ROOT_DIR}"
 }
 
-if [[ "${DEPLOY_MODE}" == "full" || "${DEPLOY_MODE}" == "frontend" ]]; then
+if [[ "${DEPLOY_MODE}" == "full" || "${DEPLOY_MODE}" == "app" || "${DEPLOY_MODE}" == "frontend" ]]; then
   echo "Building frontend image..."
   if ! build_frontend "${BUN_IMAGE}" "${NGINX_IMAGE}"; then
     echo "Primary frontend base images failed, retrying with Docker Hub defaults..."
-    build_frontend "oven/bun:1" "nginx:1"
+    build_frontend "oven/bun:1" "nginx:alpine"
   fi
 fi
 
