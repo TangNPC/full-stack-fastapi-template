@@ -6,12 +6,15 @@ import {
   Copy,
   Delete,
   FileText,
+  Expand,
   Image,
   Eraser,
   Key,
   LayoutGrid,
   LayoutList,
   Loader2,
+  MessageSquare,
+  Minimize,
   Monitor,
   MousePointerClick,
   Plus,
@@ -317,10 +320,69 @@ function getTerminalDisplayName(terminal: any) {
 }
 
 function isTerminalRunning(terminal: any) {
+  if (terminal.status === "offline") return false
   return (
     terminal.engineStatus?.status === "running" ||
     (terminal.lastLogTime && Date.now() / 1000 - terminal.lastLogTime < 10)
   )
+}
+
+function getTerminalStatusText(terminal: any) {
+  if (terminal.status === "offline") return "离线"
+  return isTerminalRunning(terminal) ? "运行中" : "空闲"
+}
+
+function mergeTerminalList(
+  terminals: TerminalClientInfo[],
+  tokens: TerminalTokenPublic[],
+): TerminalClientInfo[] {
+  const merged = new Map<string, TerminalClientInfo>()
+
+  terminals.forEach((terminal) => {
+    const clientId = terminal.clientId || (terminal as any).id
+    if (!clientId) return
+    merged.set(clientId, terminal)
+  })
+
+  tokens.forEach((token) => {
+    if (!token.bind_machine) return
+
+    const existing = merged.get(token.bind_machine)
+    if (existing) {
+      merged.set(token.bind_machine, {
+        ...existing,
+        tokenName: (existing as any).tokenName || token.name,
+        tokenValue: (existing as any).tokenValue || token.token,
+      } as TerminalClientInfo)
+      return
+    }
+
+    merged.set(token.bind_machine, {
+      clientId: token.bind_machine,
+      clientName: "",
+      hostname: token.bind_machine,
+      os: "",
+      version: "",
+      ip: "",
+      tokenName: token.name,
+      tokenValue: token.token,
+      status: "offline",
+      lastHeartbeat: token.last_used_at
+        ? new Date(token.last_used_at).getTime() / 1000
+        : null,
+      lastLogTime: null,
+      engineStatus: null,
+    } as TerminalClientInfo)
+  })
+
+  return Array.from(merged.values()).sort((a, b) => {
+    const aOnline = a.status !== "offline"
+    const bOnline = b.status !== "offline"
+    if (aOnline !== bOnline) {
+      return aOnline ? -1 : 1
+    }
+    return getTerminalDisplayName(a).localeCompare(getTerminalDisplayName(b))
+  })
 }
 
 function getTerminalStatusBadgeClassName(isRunning: boolean) {
@@ -449,6 +511,7 @@ function ExecutionResultCell({ execution }: { execution: ClientExecution }) {
 function ScreenshotPreviewDialog({
   open,
   onOpenChange,
+  onDispatch,
   onRefresh,
   onRemoteClick,
   onRemoteClickModeChange,
@@ -466,6 +529,7 @@ function ScreenshotPreviewDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onDispatch: (portalContainer?: HTMLElement | null) => void
   onRefresh: () => void
   onRemoteClick: (point: { x: number; y: number }) => void
   onRemoteClickModeChange: (enabled: boolean) => void
@@ -485,6 +549,8 @@ function ScreenshotPreviewDialog({
   const [viewerOffset, setViewerOffset] = useState({ x: 0, y: 0 })
   const [isDragging, setIsDragging] = useState(false)
   const [isRemoteClickMode, setIsRemoteClickMode] = useState(false)
+  const [isRemoteTextPanelOpen, setIsRemoteTextPanelOpen] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
   const [remoteTextValue, setRemoteTextValue] = useState("")
   const dragStartRef = useRef<{
     x: number
@@ -493,6 +559,7 @@ function ScreenshotPreviewDialog({
     offsetY: number
   } | null>(null)
   const imageRef = useRef<HTMLImageElement | null>(null)
+  const dialogContentRef = useRef<HTMLDivElement | null>(null)
   const remoteTextInputRef = useRef<HTMLInputElement | null>(null)
   const pointerMovedRef = useRef(false)
 
@@ -502,6 +569,7 @@ function ScreenshotPreviewDialog({
       setViewerOffset({ x: 0, y: 0 })
       setIsDragging(false)
       setIsRemoteClickMode(false)
+      setIsRemoteTextPanelOpen(false)
       setRemoteTextValue("")
       dragStartRef.current = null
       pointerMovedRef.current = false
@@ -509,18 +577,29 @@ function ScreenshotPreviewDialog({
   }, [open])
 
   useEffect(() => {
-    if (!open) return
+    if (!open || !isRemoteTextPanelOpen) return
     const timer = window.setTimeout(() => {
       remoteTextInputRef.current?.focus()
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [open])
+  }, [isRemoteTextPanelOpen, open])
 
   useEffect(() => {
     if (!remoteClickEnabled) {
       setIsRemoteClickMode(false)
     }
   }, [remoteClickEnabled])
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(document.fullscreenElement === dialogContentRef.current)
+    }
+
+    document.addEventListener("fullscreenchange", handleFullscreenChange)
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange)
+    }
+  }, [])
 
   useEffect(() => {
     onRemoteClickModeChange(open && isRemoteClickMode && remoteClickEnabled)
@@ -622,66 +701,131 @@ function ScreenshotPreviewDialog({
     [onRemoteKeySend],
   )
 
+  const handleToggleFullscreen = useCallback(async () => {
+    try {
+      if (document.fullscreenElement === dialogContentRef.current) {
+        await document.exitFullscreen()
+        return
+      }
+      await dialogContentRef.current?.requestFullscreen()
+    } catch {
+      // ignore browser fullscreen failures
+    }
+  }, [])
+
   const remoteTextComposer = (
-    <div className="border-t bg-background px-4 py-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          ref={remoteTextInputRef}
-          value={remoteTextValue}
-          onChange={(event) => setRemoteTextValue(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) {
-              return
-            }
-            event.preventDefault()
-            handleRemoteTextSubmit()
-          }}
-          placeholder="输入内容后回车发送"
-          className="h-9 min-w-48 flex-1"
-        />
-        <Tooltip>
-          <TooltipTrigger asChild>
+    <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex justify-center">
+      <div
+        className="pointer-events-auto flex items-center gap-2"
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+      >
+        {isRemoteTextPanelOpen ? (
+          <div className="flex w-full max-w-5xl flex-wrap items-center gap-2 rounded-2xl border border-border/70 bg-background/82 px-3 py-2 shadow-2xl backdrop-blur-md">
+            <Input
+              ref={remoteTextInputRef}
+              value={remoteTextValue}
+              onChange={(event) => setRemoteTextValue(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault()
+                  setIsRemoteTextPanelOpen(false)
+                  return
+                }
+                if (event.key !== "Enter" || event.nativeEvent.isComposing) {
+                  return
+                }
+                event.preventDefault()
+                handleRemoteTextSubmit()
+              }}
+              placeholder="输入内容后回车发送"
+              className="h-9 min-w-48 flex-1 border-border/70 bg-background/70"
+            />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  className="size-8 shrink-0 rounded-xl"
+                  onClick={() => handleRemoteKeySend("backspace")}
+                >
+                  <Delete className="size-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>退格</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  className="size-8 shrink-0 rounded-xl"
+                  onClick={() => handleRemoteKeySend("clear")}
+                >
+                  <Eraser className="size-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>清空</TooltipContent>
+            </Tooltip>
+            {remoteTextPending && (
+              <span className="shrink-0 rounded-full border border-border/70 bg-background/60 px-2 py-1 text-xs text-muted-foreground">
+                处理中...
+              </span>
+            )}
             <Button
               type="button"
               variant="secondary"
               size="icon"
-              className="size-9 shrink-0"
-              onClick={() => handleRemoteKeySend("backspace")}
+              className="size-8 shrink-0 rounded-xl"
+              disabled={!remoteTextValue.length}
+              onClick={handleRemoteTextSubmit}
             >
-              <Delete className="size-4" />
+              <Send className="size-4" />
             </Button>
-          </TooltipTrigger>
-          <TooltipContent>退格</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
             <Button
               type="button"
-              variant="secondary"
+              variant="ghost"
               size="icon"
-              className="size-9 shrink-0"
-              onClick={() => handleRemoteKeySend("clear")}
+              className="size-8 shrink-0 rounded-xl"
+              onClick={() => setIsRemoteTextPanelOpen(false)}
             >
-              <Eraser className="size-4" />
+              <X className="size-4" />
             </Button>
-          </TooltipTrigger>
-          <TooltipContent>清空</TooltipContent>
-        </Tooltip>
-        {remoteTextPending && (
-          <span className="shrink-0 rounded-full border px-2 py-1 text-xs text-muted-foreground">
-            处理中...
-          </span>
+          </div>
+        ) : (
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  className="size-10 rounded-2xl border border-border/70 bg-background/82 shadow-2xl backdrop-blur-md"
+                  onClick={() => onDispatch(dialogContentRef.current)}
+                >
+                  <Send className="size-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>下发应用</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  className="size-10 rounded-2xl border border-border/70 bg-background/82 shadow-2xl backdrop-blur-md"
+                  onClick={() => setIsRemoteTextPanelOpen(true)}
+                >
+                  <MessageSquare className="size-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>发送文本</TooltipContent>
+            </Tooltip>
+          </>
         )}
-        <Button
-          type="button"
-          variant="secondary"
-          size="icon"
-          className="size-9 shrink-0"
-          disabled={!remoteTextValue.length}
-          onClick={handleRemoteTextSubmit}
-        >
-          <Send className="size-4" />
-        </Button>
       </div>
     </div>
   )
@@ -689,14 +833,19 @@ function ScreenshotPreviewDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        ref={dialogContentRef}
         showCloseButton={false}
-        className="fixed! inset-2! top-2! left-2! right-2! bottom-2! flex! h-auto! w-auto! max-h-none! max-w-none! translate-x-0! translate-y-0! items-center! justify-center! overflow-hidden border bg-background p-0 sm:inset-4! sm:top-4! sm:left-4! sm:right-4! sm:bottom-4!"
+        className={cn(
+          "fixed! inset-2! top-2! left-2! right-2! bottom-2! flex! h-auto! w-auto! max-h-none! max-w-none! translate-x-0! translate-y-0! items-center! justify-center! overflow-hidden rounded-2xl border-border/70 bg-[#101010] p-0 shadow-2xl sm:inset-4! sm:top-4! sm:left-4! sm:right-4! sm:bottom-4!",
+          isFullscreen &&
+            "inset-0! h-screen! w-screen! rounded-none! border-0! shadow-none!",
+        )}
       >
         <DialogHeader className="sr-only">
           <DialogTitle>{terminalName || "远程终端截图"}</DialogTitle>
           <DialogDescription>查看远程终端截图预览。</DialogDescription>
         </DialogHeader>
-        <div className="flex h-full w-full flex-col overflow-hidden rounded-lg">
+        <div className="flex h-full w-full flex-col overflow-hidden rounded-[inherit]">
           {isLoading && !imageSrc ? (
             <div className="flex flex-1 items-center justify-center gap-2 bg-muted text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />
@@ -704,84 +853,6 @@ function ScreenshotPreviewDialog({
             </div>
           ) : imageSrc ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-background px-4 py-2 text-sm">
-                <div className="min-w-0">
-                  <div className="truncate font-medium">
-                    {terminalName || "远程终端截图"}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {capturedAt
-                      ? new Date(capturedAt).toLocaleString("zh-CN", {
-                          hour12: false,
-                        })
-                      : "截图预览"}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
-                  <span className="rounded-full border px-2 py-1 text-muted-foreground">
-                    缩放 {Math.round(viewerScale * 100)}%
-                  </span>
-                  <button
-                    type="button"
-                    className="rounded-full border px-2 py-1 hover:bg-accent"
-                    onClick={onRefresh}
-                  >
-                    {isLoading ? "刷新中..." : "刷新截图"}
-                  </button>
-                  {isRemoteClickMode && (
-                    <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-1 text-primary">
-                      点击画面即可操作远端
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-full border px-2 py-1 hover:bg-accent disabled:pointer-events-none disabled:opacity-50",
-                      isRemoteClickMode &&
-                        "border-primary bg-primary text-primary-foreground hover:bg-primary/90",
-                    )}
-                    disabled={!remoteClickEnabled}
-                    onClick={() => {
-                      pointerMovedRef.current = false
-                      setIsRemoteClickMode((current) => !current)
-                    }}
-                  >
-                    <MousePointerClick className="size-3" />
-                    {isRemoteClickMode ? "远程点击开" : "远程点击"}
-                  </button>
-                  {remoteClickPending && isRemoteClickMode && (
-                    <span className="rounded-full border px-2 py-1 text-muted-foreground">
-                      同步中...
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    className="rounded-full border px-2 py-1 hover:bg-accent"
-                    onClick={() => {
-                      setViewerScale(1)
-                      setViewerOffset({ x: 0, y: 0 })
-                    }}
-                  >
-                    适应窗口
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-full border px-2 py-1 hover:bg-accent"
-                    onClick={() =>
-                      window.open(imageSrc, "_blank", "noopener,noreferrer")
-                    }
-                  >
-                    打开原图
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-full border px-2 py-1 hover:bg-accent"
-                    onClick={() => onOpenChange(false)}
-                  >
-                    关闭
-                  </button>
-                </div>
-              </div>
               <div
                 className={cn(
                   "relative flex-1 overflow-hidden bg-muted",
@@ -800,6 +871,106 @@ function ScreenshotPreviewDialog({
                 onPointerLeave={handlePointerUp}
                 onClick={handleRemoteViewerClick}
               >
+                <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-3">
+                  <div
+                    className="pointer-events-auto min-w-0 rounded-2xl border border-border/70 bg-background/82 px-3 py-2 shadow-xl backdrop-blur-md"
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <div className="truncate text-sm font-medium">
+                      {terminalName || "远程终端截图"}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-muted-foreground">
+                      {capturedAt
+                        ? new Date(capturedAt).toLocaleString("zh-CN", {
+                            hour12: false,
+                          })
+                        : "截图预览"}
+                    </div>
+                  </div>
+
+                  <div
+                    className="pointer-events-auto flex max-w-[80%] flex-wrap items-center justify-end gap-2 rounded-2xl border border-border/70 bg-background/82 px-3 py-2 text-xs shadow-xl backdrop-blur-md"
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <span className="rounded-full border border-border/70 bg-background/60 px-2 py-1 text-muted-foreground">
+                      缩放 {Math.round(viewerScale * 100)}%
+                    </span>
+                    <button
+                      type="button"
+                      className="rounded-full border border-border/70 bg-background/60 px-2 py-1 transition-colors hover:bg-accent"
+                      onClick={onRefresh}
+                    >
+                      {isLoading ? "刷新中..." : "刷新截图"}
+                    </button>
+                    {isRemoteClickMode && (
+                      <span className="rounded-full border border-primary/40 bg-primary/12 px-2 py-1 text-primary">
+                        点击画面即可操作远端
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full border border-border/70 bg-background/60 px-2 py-1 transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50",
+                        isRemoteClickMode &&
+                          "border-primary bg-primary text-primary-foreground hover:bg-primary/90",
+                      )}
+                      disabled={!remoteClickEnabled}
+                      onClick={() => {
+                        pointerMovedRef.current = false
+                        setIsRemoteClickMode((current) => !current)
+                      }}
+                    >
+                      <MousePointerClick className="size-3" />
+                      {isRemoteClickMode ? "远程点击开" : "远程点击"}
+                    </button>
+                    {remoteClickPending && isRemoteClickMode && (
+                      <span className="rounded-full border border-border/70 bg-background/60 px-2 py-1 text-muted-foreground">
+                        同步中...
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="rounded-full border border-border/70 bg-background/60 px-2 py-1 transition-colors hover:bg-accent"
+                      onClick={() => {
+                        setViewerScale(1)
+                        setViewerOffset({ x: 0, y: 0 })
+                      }}
+                    >
+                      适应窗口
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background/60 px-2 py-1 transition-colors hover:bg-accent"
+                      onClick={handleToggleFullscreen}
+                    >
+                      {isFullscreen ? (
+                        <Minimize className="size-3" />
+                      ) : (
+                        <Expand className="size-3" />
+                      )}
+                      {isFullscreen ? "退出全屏" : "全屏"}
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-full border border-border/70 bg-background/60 px-2 py-1 transition-colors hover:bg-accent"
+                      onClick={() =>
+                        window.open(imageSrc, "_blank", "noopener,noreferrer")
+                      }
+                    >
+                      打开原图
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-full border border-border/70 bg-background/60 px-2 py-1 transition-colors hover:bg-accent"
+                      onClick={() => onOpenChange(false)}
+                    >
+                      关闭
+                    </button>
+                  </div>
+                </div>
+
                 <div className="flex h-full w-full items-center justify-center overflow-hidden">
                   <img
                     ref={imageRef}
@@ -1232,12 +1403,14 @@ function DispatchDialog({
   open,
   onOpenChange,
   clientId,
+  portalContainer,
   send,
   onMessage,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
   clientId: string
+  portalContainer?: HTMLElement | null
   send: (data: Record<string, unknown>) => boolean
   onMessage: (type: string, handler: (data: any) => void) => () => void
 }) {
@@ -1472,7 +1645,7 @@ function DispatchDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent portalContainer={portalContainer}>
         <DialogHeader>
           <DialogTitle>下发应用</DialogTitle>
           <DialogDescription>
@@ -1750,6 +1923,8 @@ function Remote() {
   const { send, onMessage } = useAdminWebSocket()
   const [tokenOpen, setTokenOpen] = useState(false)
   const [dispatchClient, setDispatchClient] = useState<string | null>(null)
+  const [dispatchPortalContainer, setDispatchPortalContainer] =
+    useState<HTMLElement | null>(null)
   const [stopTarget, setStopTarget] = useState<string | null>(null)
   const [deleteExecutionTarget, setDeleteExecutionTarget] =
     useState<ClientExecution | null>(null)
@@ -1824,6 +1999,12 @@ function Remote() {
     refetchInterval: POLL_INTERVAL,
   })
 
+  const { data: terminalTokens = [] } = useQuery<TerminalTokenPublic[]>({
+    queryKey: ["terminal-tokens"],
+    queryFn: () => TerminalTokensService.listTokens(),
+    refetchInterval: POLL_INTERVAL,
+  })
+
   const { data: appTimezone } = useQuery<string>({
     queryKey: ["app-timezone"],
     queryFn: async () =>
@@ -1831,9 +2012,10 @@ function Remote() {
     staleTime: Number.POSITIVE_INFINITY,
   })
 
-  const terminalList: TerminalClientInfo[] = Array.isArray(terminals)
-    ? terminals
-    : []
+  const terminalList: TerminalClientInfo[] = useMemo(() => {
+    const onlineTerminals = Array.isArray(terminals) ? terminals : []
+    return mergeTerminalList(onlineTerminals, terminalTokens)
+  }, [terminalTokens, terminals])
 
   useEffect(() => {
     terminalListRef.current = terminalList
@@ -1860,13 +2042,12 @@ function Remote() {
     )
   }, [liveLogData?.logs])
 
-  const { data: executions = [], isLoading: executionsLoading } = useQuery<
-    ClientExecution[]
-  >({
+  const { data: executionsData, isLoading: executionsLoading } = useQuery({
     queryKey: ["client-executions"],
     queryFn: () => DefaultService.getClientExecutions({ skip: 0, limit: 100 }),
     refetchInterval: POLL_INTERVAL,
   })
+  const executions = executionsData?.items ?? []
 
   const deleteExecutionMutation = useMutation({
     mutationFn: (executionId: number) =>
@@ -2196,7 +2377,9 @@ function Remote() {
     setRemoteClickModeActive(enabled)
   }, [])
 
-  const onlineCount = terminalList.length
+  const onlineCount = terminalList.filter(
+    (terminal) => terminal.status !== "offline",
+  ).length
   const isHistoryDialogOpen = !!historyExecution
   const isLiveDialogOpen = !!liveLogClientId
   const dialogTitle = isHistoryDialogOpen ? "历史日志" : "实时日志"
@@ -2839,6 +3022,7 @@ function Remote() {
         const clientId = terminal.clientId || (terminal as any).id
         if (
           !clientId ||
+          terminal.status === "offline" ||
           previewScreenshotPendingClientIdsRef.current.has(clientId)
         ) {
           return
@@ -2966,7 +3150,7 @@ function Remote() {
         <TabsContent value="monitor">
           {terminalList.length === 0 ? (
             <div className="rounded-lg border py-10 text-center text-sm text-muted-foreground">
-              暂无在线终端
+              暂无终端，或尚未绑定终端令牌
             </div>
           ) : monitorView === "list" ? (
             <Table>
@@ -3027,7 +3211,7 @@ function Remote() {
                           ),
                         )}
                       >
-                        {isTerminalRunning(terminal) ? "运行中" : "空闲"}
+                        {getTerminalStatusText(terminal)}
                       </Badge>
                     </TableCell>
 
@@ -3124,7 +3308,7 @@ function Remote() {
                             <div className="min-w-0 rounded-md bg-background/75 px-2 py-1 backdrop-blur-sm">
                               <div
                                 className="flex min-w-0 items-center gap-2"
-                                title={`${isRunning ? "运行中" : "空闲"}，最后心跳 ${lastHeartbeatText}`}
+                                title={`${getTerminalStatusText(terminal)}，最后心跳 ${lastHeartbeatText}`}
                               >
                                 <span
                                   className={cn(
@@ -3349,8 +3533,12 @@ function Remote() {
       {dispatchClient && (
         <DispatchDialog
           open={!!dispatchClient}
-          onOpenChange={() => setDispatchClient(null)}
+          onOpenChange={() => {
+            setDispatchClient(null)
+            setDispatchPortalContainer(null)
+          }}
           clientId={dispatchClient}
+          portalContainer={dispatchPortalContainer}
           send={send}
           onMessage={onMessage}
         />
@@ -3473,6 +3661,12 @@ function Remote() {
             remotePointerRequestIdsRef.current.clear()
             setRemoteTextPendingCount(0)
             remoteTextRequestIdsRef.current.clear()
+          }
+        }}
+        onDispatch={(portalContainer) => {
+          setDispatchPortalContainer(portalContainer ?? null)
+          if (screenshotTerminalId) {
+            setDispatchClient(screenshotTerminalId)
           }
         }}
         onRefresh={() => {

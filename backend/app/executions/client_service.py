@@ -141,6 +141,18 @@ async def list_client_executions(
     return list(result.scalars().all())
 
 
+async def count_client_executions(
+    session: AsyncSession,
+    client_id: str | None = None,
+) -> int:
+    """Count client executions, optionally filtered by client_id."""
+    query = select(func.count()).select_from(ClientExecution)
+    if client_id:
+        query = query.where(ClientExecution.client_id == client_id)
+    result = await session.execute(query)
+    return int(result.scalar_one())
+
+
 async def get_latest_running_client_execution(
     session: AsyncSession,
     client_id: str,

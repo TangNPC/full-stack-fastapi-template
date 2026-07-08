@@ -73,6 +73,11 @@ class ClientExecutionPublic(CustomModel):
     created_at: datetime | None = None
 
 
+class ClientExecutionListResponse(CustomModel):
+    items: list[ClientExecutionPublic]
+    total: int
+
+
 class ClientExecutionLogPublic(CustomModel):
     id: int
     execution_id: int

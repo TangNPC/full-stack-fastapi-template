@@ -29,6 +29,7 @@ from app.system_settings.service import get_screenshot_jpeg_quality
 from app.terminals.models import TerminalToken
 from app.executions.client_service import (
     count_client_execution_logs,
+    count_client_executions,
     create_client_execution,
     append_execution_logs,
     delete_client_execution,
@@ -43,6 +44,7 @@ from app.ws.schemas import (
     ClientExecutionLogSearchMatch,
     ClientExecutionLogSearchResponse,
     ClientExecutionLogWindowResponse,
+    ClientExecutionListResponse,
     ClientExecutionPublic,
     ClientLogEntry,
     ClientLogsResponse,
@@ -1167,36 +1169,40 @@ async def kick_by_token(data: KickByTokenIn, _: RemotePermission):
     return {"success": True, "kicked": kicked}
 
 
-@router.get("/remote/executions", response_model=list[ClientExecutionPublic])
+@router.get("/remote/executions", response_model=ClientExecutionListResponse)
 async def get_client_executions(
     _: RemotePermission,
     client_id: str | None = None,
     skip: int = 0,
     limit: int = 50,
-) -> list[ClientExecutionPublic]:
+) -> ClientExecutionListResponse:
     """List execution history for terminal clients."""
     async with AsyncSessionLocal() as session:
+        total = await count_client_executions(session, client_id=client_id)
         executions = await list_client_executions(
             session, client_id=client_id, skip=skip, limit=limit,
         )
-        return [
-            ClientExecutionPublic(
-                id=e.id,
-                client_id=e.client_id,
-                client_name=e.client_name,
-                app_id=e.app_id,
-                app_name=e.app_name,
-                params=e.params,
-                status=e.status,
-                started_at=e.started_at,
-                finished_at=e.finished_at,
-                duration=e.duration,
-                result_message=e.result_message,
-                extra_info=e.extra_info,
-                created_at=e.created_at,
-            )
-            for e in executions
-        ]
+        return ClientExecutionListResponse(
+            items=[
+                ClientExecutionPublic(
+                    id=e.id,
+                    client_id=e.client_id,
+                    client_name=e.client_name,
+                    app_id=e.app_id,
+                    app_name=e.app_name,
+                    params=e.params,
+                    status=e.status,
+                    started_at=e.started_at,
+                    finished_at=e.finished_at,
+                    duration=e.duration,
+                    result_message=e.result_message,
+                    extra_info=e.extra_info,
+                    created_at=e.created_at,
+                )
+                for e in executions
+            ],
+            total=total,
+        )
 
 
 @router.get(

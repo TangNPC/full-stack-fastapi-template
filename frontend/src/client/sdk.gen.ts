@@ -3,7 +3,7 @@
 import type { CancelablePromise } from './core/CancelablePromise';
 import { OpenAPI } from './core/OpenAPI';
 import { request as __request } from './core/request';
-import type { AppsListAppsData, AppsListAppsResponse, AppsCreateAppData, AppsCreateAppResponse, AppsGetAppData, AppsGetAppResponse, AppsUpdateAppData, AppsUpdateAppResponse, AppsDeleteAppData, AppsDeleteAppResponse, AppsToggleActiveData, AppsToggleActiveResponse, AuthRegisterData, AuthRegisterResponse, AuthLoginData, AuthLoginResponse, AuthRefreshTokenData, AuthRefreshTokenResponse, AuthGetProfileResponse, AuthUpdateProfileData, AuthUpdateProfileResponse, AuthDeleteProfileResponse, AuthChangePasswordData, AuthChangePasswordResponse, AuthGetPermissionsResponse, DashboardGetDashboardResponse, GetTerminalsResponse, GetLogsData, GetLogsResponse, DispatchCommandData, DispatchCommandResponse2, KickByTokenData, KickByTokenResponse2, GetClientExecutionsData, GetClientExecutionsResponse, GetClientExecutionLogsEndpointData, GetClientExecutionLogsEndpointResponse, SearchClientExecutionLogsEndpointData, SearchClientExecutionLogsEndpointResponse, DeleteClientExecutionEndpointData, DeleteClientExecutionEndpointResponse, LoginRecordsListLoginRecordsData, LoginRecordsListLoginRecordsResponse, RolesListRolesResponse, RolesCreateRoleData, RolesCreateRoleResponse, RolesGetRoleData, RolesGetRoleResponse, RolesUpdateRoleData, RolesUpdateRoleResponse, RolesDeleteRoleData, RolesDeleteRoleResponse, TerminalTokensListTokensData, TerminalTokensListTokensResponse, TerminalTokensCreateTokenData, TerminalTokensCreateTokenResponse, TerminalTokensGetTokenData, TerminalTokensGetTokenResponse, TerminalTokensUpdateTokenData, TerminalTokensUpdateTokenResponse, TerminalTokensDeleteTokenData, TerminalTokensDeleteTokenResponse, TerminalTokensUnbindTokenData, TerminalTokensUnbindTokenResponse, TerminalTokensVerifyTokenData, TerminalTokensVerifyTokenResponse, UsersListUsersResponse, UsersCreateUserData, UsersCreateUserResponse, UsersUpdateUserData, UsersUpdateUserResponse, UsersDeleteUserData, UsersDeleteUserResponse, UsersAssignRoleData, UsersAssignRoleResponse, UtilsHealthCheckResponse, UtilsGetAppTimezoneResponse, WinrobotGetAppsData, WinrobotGetAppsResponse, WinrobotGetSharedAppsData, WinrobotGetSharedAppsResponse, WinrobotGetRecycleAppsData, WinrobotGetRecycleAppsResponse, WinrobotGetAppsWithTokenData, WinrobotGetAppsWithTokenResponse, WinrobotMigrateAppData, WinrobotMigrateAppResponse, WinrobotImportShareAppData, WinrobotImportShareAppResponse, WinrobotUploadAppData, WinrobotUploadAppResponse, WorkQueuesListItemsData, WorkQueuesListItemsResponse, WorkQueuesCreateItemData, WorkQueuesCreateItemResponse, WorkQueuesBatchCreateItemsData, WorkQueuesBatchCreateItemsResponse, WorkQueuesDeleteItemData, WorkQueuesDeleteItemResponse, WorkQueuesClaimItemData, WorkQueuesClaimItemResponse, WorkQueuesCompleteItemData, WorkQueuesCompleteItemResponse, WorkQueuesFailItemData, WorkQueuesFailItemResponse, WorkQueuesHoldItemData, WorkQueuesHoldItemResponse, WorkQueuesReenqueueItemData, WorkQueuesReenqueueItemResponse, WorkQueuesPopItemData, WorkQueuesPopItemResponse, WorkQueuesListQueuesResponse, WorkQueuesCreateQueueData, WorkQueuesCreateQueueResponse, WorkQueuesGetQueueData, WorkQueuesGetQueueResponse, WorkQueuesUpdateQueueData, WorkQueuesUpdateQueueResponse, WorkQueuesDeleteQueueData, WorkQueuesDeleteQueueResponse, WorkQueuesPauseQueueData, WorkQueuesPauseQueueResponse, WorkQueuesResumeQueueData, WorkQueuesResumeQueueResponse, WorkQueuesClearQueueData, WorkQueuesClearQueueResponse, YdAccountsListAccountsData, YdAccountsListAccountsResponse, YdAccountsCreateAccountData, YdAccountsCreateAccountResponse, YdAccountsGetAccountData, YdAccountsGetAccountResponse, YdAccountsUpdateAccountData, YdAccountsUpdateAccountResponse, YdAccountsDeleteAccountData, YdAccountsDeleteAccountResponse, YdAccountsConnectAccountData, YdAccountsConnectAccountResponse, YdAccountsDisconnectAccountData, YdAccountsDisconnectAccountResponse, YdAccountsSetDefaultAccountData, YdAccountsSetDefaultAccountResponse } from './types.gen';
+import type { AppsListAppsData, AppsListAppsResponse, AppsCreateAppData, AppsCreateAppResponse, AppsGetAppData, AppsGetAppResponse, AppsUpdateAppData, AppsUpdateAppResponse, AppsDeleteAppData, AppsDeleteAppResponse, AppsToggleActiveData, AppsToggleActiveResponse, AuthRegisterData, AuthRegisterResponse, AuthLoginData, AuthLoginResponse, AuthRefreshTokenData, AuthRefreshTokenResponse, AuthGetProfileResponse, AuthUpdateProfileData, AuthUpdateProfileResponse, AuthDeleteProfileResponse, AuthChangePasswordData, AuthChangePasswordResponse, AuthGetPermissionsResponse, DashboardGetDashboardResponse, GetTerminalsResponse, GetLogsData, GetLogsResponse, DispatchCommandData, DispatchCommandResponse2, KickByTokenData, KickByTokenResponse2, GetClientExecutionsData, GetClientExecutionsResponse, GetClientExecutionLogsEndpointData, GetClientExecutionLogsEndpointResponse, SearchClientExecutionLogsEndpointData, SearchClientExecutionLogsEndpointResponse, DeleteClientExecutionEndpointData, DeleteClientExecutionEndpointResponse, LoginRecordsListLoginRecordsData, LoginRecordsListLoginRecordsResponse, RolesListRolesResponse, RolesCreateRoleData, RolesCreateRoleResponse, RolesGetRoleData, RolesGetRoleResponse, RolesUpdateRoleData, RolesUpdateRoleResponse, RolesDeleteRoleData, RolesDeleteRoleResponse, SystemSettingsGetScreenshotSettingsResponse, SystemSettingsUpdateScreenshotSettingsData, SystemSettingsUpdateScreenshotSettingsResponse, TerminalTokensListTokensData, TerminalTokensListTokensResponse, TerminalTokensCreateTokenData, TerminalTokensCreateTokenResponse, TerminalTokensGetTokenData, TerminalTokensGetTokenResponse, TerminalTokensUpdateTokenData, TerminalTokensUpdateTokenResponse, TerminalTokensDeleteTokenData, TerminalTokensDeleteTokenResponse, TerminalTokensUnbindTokenData, TerminalTokensUnbindTokenResponse, TerminalTokensVerifyTokenData, TerminalTokensVerifyTokenResponse, UsersListUsersResponse, UsersCreateUserData, UsersCreateUserResponse, UsersUpdateUserData, UsersUpdateUserResponse, UsersDeleteUserData, UsersDeleteUserResponse, UsersAssignRoleData, UsersAssignRoleResponse, UtilsHealthCheckResponse, UtilsGetAppTimezoneResponse, WinrobotGetAppsData, WinrobotGetAppsResponse, WinrobotGetSharedAppsData, WinrobotGetSharedAppsResponse, WinrobotGetRecycleAppsData, WinrobotGetRecycleAppsResponse, WinrobotGetAppsWithTokenData, WinrobotGetAppsWithTokenResponse, WinrobotMigrateAppData, WinrobotMigrateAppResponse, WinrobotImportShareAppData, WinrobotImportShareAppResponse, WinrobotUploadAppData, WinrobotUploadAppResponse, WorkQueuesListItemsData, WorkQueuesListItemsResponse, WorkQueuesCreateItemData, WorkQueuesCreateItemResponse, WorkQueuesBatchCreateItemsData, WorkQueuesBatchCreateItemsResponse, WorkQueuesDeleteItemData, WorkQueuesDeleteItemResponse, WorkQueuesClaimItemData, WorkQueuesClaimItemResponse, WorkQueuesCompleteItemData, WorkQueuesCompleteItemResponse, WorkQueuesFailItemData, WorkQueuesFailItemResponse, WorkQueuesHoldItemData, WorkQueuesHoldItemResponse, WorkQueuesReenqueueItemData, WorkQueuesReenqueueItemResponse, WorkQueuesPopItemData, WorkQueuesPopItemResponse, WorkQueuesListQueuesResponse, WorkQueuesCreateQueueData, WorkQueuesCreateQueueResponse, WorkQueuesGetQueueData, WorkQueuesGetQueueResponse, WorkQueuesUpdateQueueData, WorkQueuesUpdateQueueResponse, WorkQueuesDeleteQueueData, WorkQueuesDeleteQueueResponse, WorkQueuesPauseQueueData, WorkQueuesPauseQueueResponse, WorkQueuesResumeQueueData, WorkQueuesResumeQueueResponse, WorkQueuesClearQueueData, WorkQueuesClearQueueResponse, YdAccountsListAccountsData, YdAccountsListAccountsResponse, YdAccountsCreateAccountData, YdAccountsCreateAccountResponse, YdAccountsGetAccountData, YdAccountsGetAccountResponse, YdAccountsUpdateAccountData, YdAccountsUpdateAccountResponse, YdAccountsDeleteAccountData, YdAccountsDeleteAccountResponse, YdAccountsConnectAccountData, YdAccountsConnectAccountResponse, YdAccountsDisconnectAccountData, YdAccountsDisconnectAccountResponse, YdAccountsSetDefaultAccountData, YdAccountsSetDefaultAccountResponse } from './types.gen';
 
 export class AppsService {
     /**
@@ -372,7 +372,7 @@ export class DefaultService {
      * @param data.clientId
      * @param data.skip
      * @param data.limit
-     * @returns ClientExecutionPublic Successful Response
+     * @returns ClientExecutionListResponse Successful Response
      * @throws ApiError
      */
     public static getClientExecutions(data: GetClientExecutionsData = {}): CancelablePromise<GetClientExecutionsResponse> {
@@ -578,6 +578,39 @@ export class RolesService {
             path: {
                 role_id: data.roleId
             },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+}
+
+export class SystemSettingsService {
+    /**
+     * Get Screenshot Settings
+     * @returns ScreenshotSettingsPublic Successful Response
+     * @throws ApiError
+     */
+    public static getScreenshotSettings(): CancelablePromise<SystemSettingsGetScreenshotSettingsResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/system-settings/screenshot'
+        });
+    }
+    
+    /**
+     * Update Screenshot Settings
+     * @param data The data for the request.
+     * @param data.requestBody
+     * @returns ScreenshotSettingsPublic Successful Response
+     * @throws ApiError
+     */
+    public static updateScreenshotSettings(data: SystemSettingsUpdateScreenshotSettingsData): CancelablePromise<SystemSettingsUpdateScreenshotSettingsResponse> {
+        return __request(OpenAPI, {
+            method: 'PATCH',
+            url: '/api/v1/system-settings/screenshot',
+            body: data.requestBody,
+            mediaType: 'application/json',
             errors: {
                 422: 'Validation Error'
             }

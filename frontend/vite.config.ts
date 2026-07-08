@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react-swc"
 import { defineConfig } from "vite"
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -40,7 +40,7 @@ export default defineConfig({
   plugins: [
     tanstackRouter({
       target: "react",
-      autoCodeSplitting: true,
+      autoCodeSplitting: mode === "production",
     }),
     react(),
     tailwindcss(),
@@ -56,4 +56,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

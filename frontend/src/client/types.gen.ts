@@ -89,6 +89,11 @@ export type ChangePasswordIn = {
     new_password2: string;
 };
 
+export type ClientExecutionListResponse = {
+    items: Array<ClientExecutionPublic>;
+    total: number;
+};
+
 export type ClientExecutionLogPublic = {
     id: number;
     execution_id: number;
@@ -249,6 +254,15 @@ export type RoleUpdate = {
     permissions?: ({
     [key: string]: unknown;
 } | null);
+};
+
+export type ScreenshotSettingsPublic = {
+    jpeg_quality: number;
+    updated_at?: (string | null);
+};
+
+export type ScreenshotSettingsUpdate = {
+    jpeg_quality: number;
 };
 
 export type TerminalClientInfo = {
@@ -677,7 +691,7 @@ export type GetClientExecutionsData = {
     skip?: number;
 };
 
-export type GetClientExecutionsResponse = (Array<ClientExecutionPublic>);
+export type GetClientExecutionsResponse = (ClientExecutionListResponse);
 
 export type GetClientExecutionLogsEndpointData = {
     executionId: number;
@@ -734,6 +748,14 @@ export type RolesDeleteRoleData = {
 };
 
 export type RolesDeleteRoleResponse = (void);
+
+export type SystemSettingsGetScreenshotSettingsResponse = (ScreenshotSettingsPublic);
+
+export type SystemSettingsUpdateScreenshotSettingsData = {
+    requestBody: ScreenshotSettingsUpdate;
+};
+
+export type SystemSettingsUpdateScreenshotSettingsResponse = (ScreenshotSettingsPublic);
 
 export type TerminalTokensListTokensData = {
     limit?: number;

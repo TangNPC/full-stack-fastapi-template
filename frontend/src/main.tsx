@@ -84,12 +84,22 @@ declare module "@tanstack/react-router" {
 
 const showDevtools = import.meta.env.DEV
 const TanStackRouterDevtools = lazy(async () => {
-  const mod = await import("@tanstack/react-router-devtools")
-  return { default: mod.TanStackRouterDevtools }
+  try {
+    const mod = await import("@tanstack/react-router-devtools")
+    return { default: mod.TanStackRouterDevtools }
+  } catch (error) {
+    console.warn("[xbot] Failed to load TanStack Router Devtools", error)
+    return { default: () => null }
+  }
 })
 const ReactQueryDevtools = lazy(async () => {
-  const mod = await import("@tanstack/react-query-devtools")
-  return { default: mod.ReactQueryDevtools }
+  try {
+    const mod = await import("@tanstack/react-query-devtools")
+    return { default: mod.ReactQueryDevtools }
+  } catch (error) {
+    console.warn("[xbot] Failed to load React Query Devtools", error)
+    return { default: () => null }
+  }
 })
 
 function Devtools() {

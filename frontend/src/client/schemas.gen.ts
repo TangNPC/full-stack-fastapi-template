@@ -511,6 +511,25 @@ export const ChangePasswordInSchema = {
     title: 'ChangePasswordIn'
 } as const;
 
+export const ClientExecutionListResponseSchema = {
+    properties: {
+        items: {
+            items: {
+                '$ref': '#/components/schemas/ClientExecutionPublic'
+            },
+            type: 'array',
+            title: 'Items'
+        },
+        total: {
+            type: 'integer',
+            title: 'Total'
+        }
+    },
+    type: 'object',
+    required: ['items', 'total'],
+    title: 'ClientExecutionListResponse'
+} as const;
+
 export const ClientExecutionLogPublicSchema = {
     properties: {
         id: {
@@ -1231,6 +1250,42 @@ export const RoleUpdateSchema = {
     },
     type: 'object',
     title: 'RoleUpdate'
+} as const;
+
+export const ScreenshotSettingsPublicSchema = {
+    properties: {
+        jpeg_quality: {
+            type: 'integer',
+            title: 'Jpeg Quality'
+        },
+        updated_at: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'date-time'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Updated At'
+        }
+    },
+    type: 'object',
+    required: ['jpeg_quality'],
+    title: 'ScreenshotSettingsPublic'
+} as const;
+
+export const ScreenshotSettingsUpdateSchema = {
+    properties: {
+        jpeg_quality: {
+            type: 'integer',
+            title: 'Jpeg Quality'
+        }
+    },
+    type: 'object',
+    required: ['jpeg_quality'],
+    title: 'ScreenshotSettingsUpdate'
 } as const;
 
 export const TerminalClientInfoSchema = {
