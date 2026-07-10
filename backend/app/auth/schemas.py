@@ -83,6 +83,7 @@ class UserPermissionsOut(CustomModel):
     date_joined: datetime | None = None
     role_name: str | None = None
     permissions: dict = {}
+    default_route: str = "/login"
 
 
 class UserWithRoleOut(CustomModel):

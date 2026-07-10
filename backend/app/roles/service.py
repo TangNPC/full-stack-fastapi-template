@@ -1,8 +1,9 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import func, select
 
+from app.features.service import build_full_permissions, get_assignable_permission_keys
 from app.roles.exceptions import RoleNotFound, RoleIsSystemError
-from app.roles.models import FEATURE_PERMISSIONS, Role, UserProfile
+from app.roles.models import Role, UserProfile
 from app.roles.schemas import RolePublic, RoleCreate, RoleUpdate
 
 
@@ -13,9 +14,14 @@ async def _to_public(r: Role, session: AsyncSession) -> RolePublic:
         )
     )
     users_count = result.scalar_one()
+    permissions = r.permissions
+    if r.is_system:
+        permissions = build_full_permissions(
+            await get_assignable_permission_keys(session)
+        )
     return RolePublic(
         id=r.id, name=r.name, description=r.description, is_system=r.is_system,
-        permissions=r.permissions, users_count=users_count,
+        permissions=permissions, users_count=users_count,
         created_at=r.created_at, updated_at=r.updated_at,
     )
 
@@ -32,8 +38,8 @@ async def get_role(session: AsyncSession, role_id: int) -> RolePublic:
     return await _to_public(r, session)
 
 
-def _validate_permissions(permissions: dict) -> None:
-    allowed = set(FEATURE_PERMISSIONS.keys())
+async def _validate_permissions(session: AsyncSession, permissions: dict) -> None:
+    allowed = await get_assignable_permission_keys(session)
     for key in permissions:
         if key not in allowed:
             raise ValueError(f"未知权限: {key}")
@@ -42,7 +48,7 @@ def _validate_permissions(permissions: dict) -> None:
 async def create_role(
     session: AsyncSession, data: RoleCreate,
 ) -> RolePublic:
-    _validate_permissions(data.permissions)
+    await _validate_permissions(session, data.permissions)
     r = Role(
         name=data.name, description=data.description,
         permissions=data.permissions,
@@ -59,8 +65,10 @@ async def update_role(
     r = await session.get(Role, role_id)
     if not r:
         raise RoleNotFound()
+    if r.is_system and data.permissions is not None:
+        raise RoleIsSystemError()
     if data.permissions is not None:
-        _validate_permissions(data.permissions)
+        await _validate_permissions(session, data.permissions)
     for k, v in data.model_dump(exclude_unset=True).items():
         setattr(r, k, v)
     session.add(r)

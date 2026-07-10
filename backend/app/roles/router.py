@@ -58,6 +58,8 @@ async def update_role(
         return await service.update_role(session, role_id, data)
     except RoleNotFound:
         raise HTTPException(status_code=404, detail="角色不存在")
+    except RoleIsSystemError:
+        raise HTTPException(status_code=400, detail="系统角色权限不可修改")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

@@ -15,12 +15,12 @@ def utcnow() -> datetime:
 
 
 class LoginRecord(SQLModel, table=True):
-    __tablename__ = "xbot_login_record"
+    __tablename__ = "app_login_record"
 
     id: int = Field(default=None, primary_key=True)
     user_id: int | None = Field(
         default=None,
-        foreign_key="xbot_user.id",
+        foreign_key="app_user.id",
         index=True,
         ondelete="SET NULL",
     )

@@ -1,10 +1,9 @@
+import { useQuery } from "@tanstack/react-query"
+
 import {
-  LayoutDashboard,
-  Package,
-  Settings,
-  Shield,
-  UserCog,
-} from "lucide-react"
+  FeaturesService,
+  type FeatureNodePublic,
+} from "@/client"
 
 import { SidebarAppearance } from "@/components/Common/Appearance"
 import { Logo } from "@/components/Common/Logo"
@@ -15,73 +14,73 @@ import {
   SidebarHeader,
 } from "@/components/ui/sidebar"
 import useAuth from "@/hooks/useAuth"
+import { featureAllowsAccess, getFeatureIcon } from "@/lib/features"
 import { type NavGroupItem, NavMain } from "./NavMain"
 import { NavProjects } from "./NavProjects"
 import { User } from "./User"
 
 export function AppSidebar() {
   const { user: currentUser, hasPermission } = useAuth()
-  const businessItems = [
-    hasPermission("yd_accounts") && { title: "账号管理", url: "/yd-accounts" },
-    hasPermission("apps") && { title: "应用管理", url: "/apps" },
-    hasPermission("remote") && { title: "终端管理", url: "/remote" },
-    hasPermission("work_queue") && { title: "工作队列", url: "/work-queue" },
-  ].filter(Boolean) as { title: string; url: string }[]
+  const { data: featureTree = [] } = useQuery<FeatureNodePublic[]>({
+    queryKey: ["features", "tree"],
+    queryFn: () => FeaturesService.getFeatureTree(),
+  })
 
-  const navMain: NavGroupItem[] = [
-    ...(hasPermission("dashboard")
-      ? [
+  const visibleTree = featureTree.filter((feature) =>
+    featureAllowsAccess(feature, hasPermission),
+  )
+
+  const navMain: NavGroupItem[] = visibleTree
+    .filter((feature) => feature.nav_location === "main" || feature.is_group)
+    .flatMap((feature) => {
+      const mainChildren = (feature.children || []).filter(
+        (child) => child.nav_location === "main" && child.path,
+      )
+
+      if (feature.is_group && mainChildren.length > 0) {
+        return [
           {
-            title: "首页",
-            url: "/",
-            icon: LayoutDashboard,
-          },
-        ]
-      : []),
-    ...(businessItems.length
-      ? [
-          {
-            title: "影刀业务",
+            title: feature.title,
             url: "#",
-            icon: Package,
+            icon: getFeatureIcon(feature.icon),
             defaultOpen: true,
-            items: businessItems,
+            items: mainChildren.map((child) => ({
+              title: child.title,
+              url: child.path!,
+            })),
           },
         ]
-      : []),
-    ...(hasPermission("user_management") || hasPermission("role_management")
-      ? [
-          {
-            title: "系统管理" as const,
-            url: "#" as const,
-            icon: Shield,
-            items: [
-              ...(hasPermission("user_management")
-                ? [
-                    { title: "用户管理" as const, url: "/admin" as const },
-                    {
-                      title: "登录记录" as const,
-                      url: "/login-records" as const,
-                    },
-                  ]
-                : []),
-              ...(hasPermission("role_management")
-                ? [{ title: "角色管理" as const, url: "/roles" as const }]
-                : []),
-            ],
-          },
-        ]
-      : []),
-  ]
+      }
 
-  const projects = [
-    ...(hasPermission("account")
-      ? [{ name: "账户设置", url: "/settings", icon: UserCog }]
-      : []),
-    ...(hasPermission("settings")
-      ? [{ name: "系统设置", url: "/system-settings", icon: Settings }]
-      : []),
-  ]
+      if (!feature.is_group && feature.nav_location === "main" && feature.path) {
+        return [
+          {
+            title: feature.title,
+            url: feature.path,
+            icon: getFeatureIcon(feature.icon),
+          },
+        ]
+      }
+
+      return []
+    })
+
+  const projects = visibleTree.flatMap((feature) => {
+    if (feature.nav_location === "project" && feature.path) {
+      const icon = getFeatureIcon(feature.icon)
+      return icon
+        ? [{ name: feature.title, url: feature.path, icon }]
+        : []
+    }
+
+    return (feature.children || []).flatMap((child) => {
+      if (child.nav_location !== "project" || !child.path) {
+        return []
+      }
+      const icon = getFeatureIcon(child.icon)
+      return icon ? [{ name: child.title, url: child.path, icon }] : []
+    })
+  })
 
   return (
     <Sidebar collapsible="icon">

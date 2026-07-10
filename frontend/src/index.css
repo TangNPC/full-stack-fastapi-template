@@ -141,39 +141,39 @@
 }
 
 @layer components {
-  .xbot-page {
+  .app-page {
     @apply flex flex-col gap-6;
   }
 
-  .xbot-page-header {
+  .app-page-header {
     @apply min-w-0;
   }
 
-  .xbot-page-header-row {
+  .app-page-header-row {
     @apply flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between;
   }
 
-  .xbot-page-actions {
+  .app-page-actions {
     @apply flex flex-wrap items-center gap-2;
   }
 
-  .xbot-page-title {
+  .app-page-title {
     @apply text-2xl font-bold;
   }
 
-  .xbot-page-description {
+  .app-page-description {
     @apply text-muted-foreground;
   }
 
-  .xbot-table-section {
+  .app-table-section {
     @apply flex flex-col gap-4;
   }
 
-  .xbot-table-toolbar {
+  .app-table-toolbar {
     @apply flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between;
   }
 
-  .xbot-toolbar-group {
+  .app-toolbar-group {
     @apply flex flex-wrap items-center gap-2;
   }
 }

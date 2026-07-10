@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_layout/settings")({
     await requirePermission("account")
   },
   head: () => ({
-    meta: [{ title: "账户设置 - XbotProject" }],
+    meta: [{ title: "账户设置 - Project Template" }],
   }),
 })
 
@@ -32,10 +32,10 @@ function UserSettings() {
   }
 
   return (
-    <div className="xbot-page">
-      <div className="xbot-page-header">
-        <h1 className="xbot-page-title">账户设置</h1>
-        <p className="xbot-page-description">
+    <div className="app-page">
+      <div className="app-page-header">
+        <h1 className="app-page-title">账户设置</h1>
+        <p className="app-page-description">
           管理当前账号的资料、密码和账户操作
         </p>
       </div>

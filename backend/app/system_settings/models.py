@@ -11,7 +11,7 @@ def utcnow() -> datetime:
 
 
 class SystemSetting(SQLModel, table=True):
-    __tablename__ = "xbot_system_setting"
+    __tablename__ = "app_system_setting"
 
     key: str = Field(primary_key=True, max_length=100)
     value: str = Field(default="", max_length=1000)

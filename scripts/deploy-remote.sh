@@ -19,10 +19,10 @@ elif [[ -f "${ROOT_DIR}/.env.production" ]]; then
 fi
 ENV_FILE="${1:-${LOCAL_ENV_FILE:-${DEFAULT_ENV_FILE}}}"
 REMOTE_HOST="${2:-${DEPLOY_REMOTE_HOST:-}}"
-REMOTE_DIR="${3:-${DEPLOY_REMOTE_DIR:-/opt/fastapi_xbot}}"
+REMOTE_DIR="${3:-${DEPLOY_REMOTE_DIR:-/opt/project-template}}"
 REMOTE_ENV_FILE="${4:-${DEPLOY_REMOTE_ENV_FILE:-.env}}"
-PACKAGE_NAME="${5:-${DEPLOY_PACKAGE_NAME:-xbot_server_fastapi_deploy.tar.gz}}"
-IMAGE_ARCHIVE_NAME="${6:-${DEPLOY_IMAGE_ARCHIVE_NAME:-xbot-images.tar.gz}}"
+PACKAGE_NAME="${5:-${DEPLOY_PACKAGE_NAME:-project-template-deploy.tar.gz}}"
+IMAGE_ARCHIVE_NAME="${6:-${DEPLOY_IMAGE_ARCHIVE_NAME:-template-images.tar.gz}}"
 SYNC_REMOTE_ENV="${SYNC_REMOTE_ENV:-0}"
 TRANSFER_TOOL="${DEPLOY_TRANSFER_TOOL:-auto}"
 SSH_CIPHER="${DEPLOY_SSH_CIPHER:-aes128-ctr}"
@@ -34,7 +34,7 @@ Usage:
   DEPLOY_MODE=full|app|frontend|backend bash scripts/deploy-remote.sh [local-env-file] [user@host] [remote-dir] [remote-env-file] [package-name] [image-archive-name]
 
 Examples:
-  bash scripts/deploy-remote.sh .env.deploy root@192.168.1.10 /opt/fastapi_xbot .env
+  bash scripts/deploy-remote.sh .env.deploy root@192.168.1.10 /opt/project-template .env
   DEPLOY_MODE=app bash scripts/deploy-remote.sh .env.deploy root@192.168.1.10
   DEPLOY_MODE=frontend bash scripts/deploy-remote.sh .env.deploy root@192.168.1.10
   DEPLOY_MODE=backend bash scripts/deploy-remote.sh
@@ -308,7 +308,7 @@ if [[ "${DEPLOY_MODE}" == "full" ]]; then
     docker compose --env-file '${REMOTE_ENV_FILE}' -f compose.yml ps
   "
 elif [[ "${DEPLOY_MODE}" == "app" ]]; then
-  IMAGE_ARCHIVE_PATH="${RELEASE_DIR}/xbot-app-only.tar.gz"
+  IMAGE_ARCHIVE_PATH="${RELEASE_DIR}/template-app-only.tar.gz"
 
   echo "Step 2/4: export backend and frontend images"
   bash "${ROOT_DIR}/scripts/export-local-images.sh" "${ENV_FILE}" "${IMAGE_ARCHIVE_PATH}" app
@@ -330,7 +330,7 @@ elif [[ "${DEPLOY_MODE}" == "app" ]]; then
     docker compose --env-file '${REMOTE_ENV_FILE}' -f compose.yml ps prestart backend frontend
   "
 elif [[ "${DEPLOY_MODE}" == "frontend" ]]; then
-  IMAGE_ARCHIVE_PATH="${RELEASE_DIR}/xbot-frontend-only.tar.gz"
+  IMAGE_ARCHIVE_PATH="${RELEASE_DIR}/template-frontend-only.tar.gz"
 
   echo "Step 2/4: export frontend image"
   bash "${ROOT_DIR}/scripts/export-local-images.sh" "${ENV_FILE}" "${IMAGE_ARCHIVE_PATH}" frontend
@@ -352,7 +352,7 @@ elif [[ "${DEPLOY_MODE}" == "frontend" ]]; then
     docker compose --env-file '${REMOTE_ENV_FILE}' -f compose.yml ps frontend
   "
 else
-  IMAGE_ARCHIVE_PATH="${RELEASE_DIR}/xbot-backend-only.tar.gz"
+  IMAGE_ARCHIVE_PATH="${RELEASE_DIR}/template-backend-only.tar.gz"
 
   echo "Step 2/4: export backend image"
   bash "${ROOT_DIR}/scripts/export-local-images.sh" "${ENV_FILE}" "${IMAGE_ARCHIVE_PATH}" backend
@@ -378,3 +378,4 @@ fi
 echo "Remote deploy completed."
 echo "Useful follow-up:"
 echo "ssh ${REMOTE_HOST} \"cd '${REMOTE_DIR}' && docker compose --env-file '${REMOTE_ENV_FILE}' -f compose.yml logs --no-color --tail=200 prestart backend frontend\""
+

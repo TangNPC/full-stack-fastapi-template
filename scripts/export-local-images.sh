@@ -4,7 +4,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${1:-${ROOT_DIR}/.env}"
-OUTPUT_PATH="${2:-${ROOT_DIR}/release/xbot-images.tar.gz}"
+OUTPUT_PATH="${2:-${ROOT_DIR}/release/template-images.tar.gz}"
 DEPLOY_MODE="${3:-full}"
 
 if ! command -v docker >/dev/null 2>&1; then
@@ -40,8 +40,8 @@ set -a
 source "${ENV_FILE}"
 set +a
 
-BACKEND_IMAGE="${DOCKER_IMAGE_BACKEND:-xbot-backend}:${TAG:-latest}"
-FRONTEND_IMAGE="${DOCKER_IMAGE_FRONTEND:-xbot-frontend}:${TAG:-latest}"
+BACKEND_IMAGE="${DOCKER_IMAGE_BACKEND:-template-backend}:${TAG:-latest}"
+FRONTEND_IMAGE="${DOCKER_IMAGE_FRONTEND:-template-frontend}:${TAG:-latest}"
 POSTGRES_IMAGE="${POSTGRES_IMAGE:-docker.m.daocloud.io/postgres:18}"
 REDIS_IMAGE="${REDIS_IMAGE:-docker.m.daocloud.io/redis:7}"
 ADMINER_IMAGE="${ADMINER_IMAGE:-docker.m.daocloud.io/library/adminer:latest}"
@@ -85,3 +85,4 @@ docker save "${IMAGES[@]}" | gzip > "${OUTPUT_PATH}"
 
 echo "Created: ${OUTPUT_PATH}"
 ls -lh "${OUTPUT_PATH}"
+

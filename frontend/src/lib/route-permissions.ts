@@ -1,6 +1,7 @@
 import { redirect } from "@tanstack/react-router"
 
 import { ApiError, type AuthGetProfileResponse, AuthService } from "@/client"
+import { getDefaultRouteFromProfile } from "./features"
 
 type PermissionKey = keyof NonNullable<AuthGetProfileResponse["permissions"]>
 
@@ -12,19 +13,19 @@ const permissionRoutes: Array<{
   to: string
 }> = [
   { key: "dashboard", to: "/" },
-  { key: "yd_accounts", to: "/yd-accounts" },
-  { key: "apps", to: "/apps" },
-  { key: "remote", to: "/remote" },
-  { key: "work_queue", to: "/work-queue" },
   { key: "account", to: "/settings" },
   { key: "user_management", to: "/admin" },
   { key: "role_management", to: "/roles" },
   { key: "settings", to: "/system-settings" },
 ]
 
-function getFallbackRoute(profile: AuthGetProfileResponse) {
+export function getFallbackRoute(profile: AuthGetProfileResponse) {
+  if (profile.default_route) {
+    return getDefaultRouteFromProfile(profile.default_route)
+  }
+
   for (const route of permissionRoutes) {
-    if (profile.permissions?.[route.key]) {
+    if (profile.permissions?.[route.key] === true) {
       return route.to
     }
   }

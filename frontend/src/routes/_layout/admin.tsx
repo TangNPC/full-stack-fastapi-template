@@ -23,7 +23,7 @@ export const Route = createFileRoute("/_layout/admin")({
     await requirePermission("user_management")
   },
   head: () => ({
-    meta: [{ title: "User Management - XbotProject" }],
+    meta: [{ title: "User Management - Project Template" }],
   }),
 })
 
@@ -49,11 +49,11 @@ function UsersTable() {
 
 function Admin() {
   return (
-    <div className="xbot-page">
-      <div className="xbot-page-header-row">
-        <div className="xbot-page-header">
-          <h1 className="xbot-page-title">用户管理</h1>
-          <p className="xbot-page-description">管理用户账号与权限</p>
+    <div className="app-page">
+      <div className="app-page-header-row">
+        <div className="app-page-header">
+          <h1 className="app-page-title">用户管理</h1>
+          <p className="app-page-description">管理用户账号与权限</p>
         </div>
         <AddUser />
       </div>

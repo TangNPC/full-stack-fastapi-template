@@ -4,7 +4,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RELEASE_DIR="${ROOT_DIR}/release"
-OUTPUT_NAME="${1:-xbot_server_fastapi_deploy.tar.gz}"
+OUTPUT_NAME="${1:-project-template-deploy.tar.gz}"
 OUTPUT_PATH="${RELEASE_DIR}/${OUTPUT_NAME}"
 
 mkdir -p "${RELEASE_DIR}"
@@ -38,3 +38,4 @@ tar \
 
 echo "Created: ${OUTPUT_PATH}"
 ls -lh "${OUTPUT_PATH}"
+

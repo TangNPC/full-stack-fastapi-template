@@ -51,9 +51,18 @@ async def get_async_session():
 def init_db(session: Session) -> None:
     from app.auth.models import User
     from app.core import security
-    from app.roles.models import FEATURE_PERMISSIONS, Role, UserProfile
+    from app.features.service import (
+        build_full_permissions,
+        ensure_default_features_sync,
+        get_assignable_permission_keys_sync,
+    )
+    from app.roles.models import Role, UserProfile
 
     SQLModel.metadata.create_all(engine)
+    ensure_default_features_sync(session)
+    assignable_permissions = build_full_permissions(
+        get_assignable_permission_keys_sync(session)
+    )
 
     role = session.exec(select(Role).where(Role.name == "管理员")).first()
     if not role:
@@ -61,8 +70,13 @@ def init_db(session: Session) -> None:
             name="管理员",
             description="系统默认管理员角色，拥有所有功能权限",
             is_system=True,
-            permissions={key: True for key in FEATURE_PERMISSIONS},
+            permissions=assignable_permissions,
         )
+        session.add(role)
+        session.commit()
+        session.refresh(role)
+    elif role.permissions != assignable_permissions:
+        role.permissions = assignable_permissions
         session.add(role)
         session.commit()
         session.refresh(role)
@@ -73,7 +87,7 @@ def init_db(session: Session) -> None:
     if not user:
         user = User(
             username=settings.FIRST_SUPERUSER,
-            email="admin@xbot.local",
+            email="admin@example.com",
             hashed_password=security.get_password_hash(
                 settings.FIRST_SUPERUSER_PASSWORD
             ),

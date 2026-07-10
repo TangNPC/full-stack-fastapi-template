@@ -14,7 +14,8 @@ from app.auth.schemas import TokenPayload
 from app.core import security
 from app.core.config import settings
 from app.core.db import get_async_session
-from app.roles.models import FEATURE_PERMISSIONS, Role, UserProfile
+from app.features.service import get_assignable_permission_keys
+from app.roles.models import Role, UserProfile
 
 reusable_oauth2 = OAuth2PasswordBearer(
     tokenUrl=f"{settings.API_V1_STR}/auth/login"
@@ -77,8 +78,9 @@ def has_permission_async(permission_key: str):
 async def get_user_permissions_async(
     current_user: CurrentUserAsync, session: AsyncSessionDep,
 ) -> dict:
+    assignable_keys = await get_assignable_permission_keys(session)
     if current_user.is_superuser:
-        return {k: True for k in FEATURE_PERMISSIONS}
+        return {k: True for k in assignable_keys}
     result = await session.execute(
         select(UserProfile).where(UserProfile.user_id == current_user.id)
     )

@@ -1,7 +1,11 @@
 from fastapi import APIRouter
+from sqlmodel import SQLModel
 
 from app.core.config import settings
-from app.ws.schemas import AppTimezoneResponse
+
+
+class AppTimezoneResponse(SQLModel):
+    timezone: str
 
 
 router = APIRouter(prefix="/utils", tags=["utils"])

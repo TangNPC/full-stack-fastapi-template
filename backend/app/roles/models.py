@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, Column, Text, JSON
 from sqlmodel import Field, Relationship, SQLModel
@@ -13,20 +13,6 @@ def utcnow() -> datetime:
     return now_in_app_timezone()
 
 
-FEATURE_PERMISSIONS = {
-    "dashboard": "首页",
-    "yd_accounts": "账号管理",
-    "apps": "应用管理",
-    "dispatch": "指令下发",
-    "remote": "终端管理",
-    "work_queue": "工作队列",
-    "account": "账户设置",
-    "settings": "系统设置",
-    "user_management": "用户管理",
-    "role_management": "角色管理",
-}
-
-
 class RoleBase(SQLModel):
     name: str = Field(unique=True, max_length=100)
     description: str | None = Field(default=None, sa_column=Column(Text))
@@ -35,7 +21,7 @@ class RoleBase(SQLModel):
 
 
 class Role(RoleBase, table=True):
-    __tablename__ = "xbot_role"
+    __tablename__ = "app_role"
 
     id: int = Field(default=None, primary_key=True)
     created_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
@@ -49,11 +35,11 @@ class Role(RoleBase, table=True):
 
 
 class UserProfile(SQLModel, table=True):
-    __tablename__ = "xbot_user_profile"
+    __tablename__ = "app_user_profile"
 
     id: int = Field(default=None, primary_key=True)
-    user_id: int = Field(foreign_key="xbot_user.id", unique=True, ondelete="CASCADE")
-    role_id: int | None = Field(default=None, foreign_key="xbot_role.id", ondelete="SET NULL")
+    user_id: int = Field(foreign_key="app_user.id", unique=True, ondelete="CASCADE")
+    role_id: int | None = Field(default=None, foreign_key="app_role.id", ondelete="SET NULL")
     created_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
     updated_at: datetime = Field(
         default_factory=utcnow,

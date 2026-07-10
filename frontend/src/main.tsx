@@ -16,21 +16,22 @@ import { routeTree } from "./routeTree.gen"
 const AUTH_REDIRECT_MESSAGE_KEY = "auth_redirect_message"
 const AUTH_REDIRECT_IN_PROGRESS_KEY = "auth_redirect_in_progress"
 
-OpenAPI.BASE = import.meta.env.VITE_API_URL
+const apiBase = import.meta.env.VITE_API_URL?.trim() || window.location.origin
+
+OpenAPI.BASE = apiBase
 OpenAPI.TOKEN = async () => {
   return localStorage.getItem("access_token") || ""
 }
 
 if (import.meta.env.DEV) {
-  const apiBase = import.meta.env.VITE_API_URL || ""
   if (
     apiBase &&
-    !apiBase.includes("localhost") &&
-    !apiBase.includes("127.0.0.1") &&
-    !apiBase.includes("backend:8000")
+      !apiBase.includes("localhost") &&
+      !apiBase.includes("127.0.0.1") &&
+      !apiBase.includes("backend:8000")
   ) {
     console.warn(
-      `[xbot] Development frontend is pointing to a non-local API: ${apiBase}. ` +
+      `[template] Development frontend is pointing to a non-local API: ${apiBase}. ` +
         "If this is unintentional, copy .env.local.example to .env and restart the frontend.",
     )
   }
@@ -88,7 +89,7 @@ const TanStackRouterDevtools = lazy(async () => {
     const mod = await import("@tanstack/react-router-devtools")
     return { default: mod.TanStackRouterDevtools }
   } catch (error) {
-    console.warn("[xbot] Failed to load TanStack Router Devtools", error)
+    console.warn("[template] Failed to load TanStack Router Devtools", error)
     return { default: () => null }
   }
 })
@@ -97,7 +98,7 @@ const ReactQueryDevtools = lazy(async () => {
     const mod = await import("@tanstack/react-query-devtools")
     return { default: mod.ReactQueryDevtools }
   } catch (error) {
-    console.warn("[xbot] Failed to load React Query Devtools", error)
+    console.warn("[template] Failed to load React Query Devtools", error)
     return { default: () => null }
   }
 })

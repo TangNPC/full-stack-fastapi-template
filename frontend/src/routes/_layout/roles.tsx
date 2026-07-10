@@ -4,6 +4,8 @@ import { ChevronDown, Pencil, Plus, ShieldAlert, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import {
+  FeaturesService,
+  type FeatureNodePublic,
   type RoleCreate,
   type RolePublic,
   RolesService,
@@ -35,55 +37,27 @@ import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { Textarea } from "@/components/ui/textarea"
 import useCustomToast from "@/hooks/useCustomToast"
+import { collectPermissionKeys, filterFeatureTree } from "@/lib/features"
 import { requirePermission } from "@/lib/route-permissions"
-
-const FEATURE_LABELS: Record<string, string> = {
-  dashboard: "首页",
-  yd_accounts: "账号管理",
-  apps: "应用管理",
-  remote: "终端管理",
-  work_queue: "工作队列",
-  account: "账户设置",
-  settings: "系统设置",
-  user_management: "用户管理",
-  role_management: "角色管理",
-}
-
-const PERMISSION_GROUPS = [
-  { key: "overview", label: "概览", children: ["dashboard"] },
-  {
-    key: "yd_business",
-    label: "影刀业务",
-    children: ["yd_accounts", "apps", "remote", "work_queue"],
-  },
-  {
-    key: "system",
-    label: "系统管理",
-    children: ["user_management", "role_management"],
-  },
-  {
-    key: "account_group",
-    label: "账户设置",
-    children: ["account", "settings"],
-  },
-]
 
 export const Route = createFileRoute("/_layout/roles")({
   component: Roles,
   beforeLoad: async () => {
     await requirePermission("role_management")
   },
-  head: () => ({ meta: [{ title: "角色管理 - XbotProject" }] }),
+  head: () => ({ meta: [{ title: "角色管理 - Project Template" }] }),
 })
 
 function RoleForm({
   open,
   onOpenChange,
   role,
+  featureTree,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
   role?: RolePublic
+  featureTree: FeatureNodePublic[]
 }) {
   const queryClient = useQueryClient()
   const toast = useCustomToast()
@@ -92,12 +66,36 @@ function RoleForm({
   const [permissions, setPermissions] = useState<Record<string, boolean>>(
     (role?.permissions as Record<string, boolean>) || {},
   )
+
+  const roleEditorTree = filterFeatureTree(
+    featureTree,
+    (feature) => !!feature.show_in_role_editor,
+  )
+  const groupKeys = roleEditorTree
+    .flatMap(function walk(feature): string[] {
+      if (!feature.is_group) {
+        return []
+      }
+      return [feature.key, ...(feature.children || []).flatMap(walk)]
+    })
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
-    new Set(PERMISSION_GROUPS.map((g) => g.key)),
+    new Set(groupKeys),
   )
 
   const isEdit = !!role
+  const isSystemRole = !!role?.is_system
   const canChangeName = !role?.is_system
+  const allPermissionKeys = Array.from(
+    new Set(
+      roleEditorTree.flatMap(function walk(feature): string[] {
+        const own = feature.permission_key ? [feature.permission_key] : []
+        return [...own, ...(feature.children || []).flatMap(walk)]
+      }),
+    ),
+  )
+  const effectivePermissions = isSystemRole
+    ? Object.fromEntries(allPermissionKeys.map((key) => [key, true]))
+    : permissions
 
   useEffect(() => {
     if (!open) {
@@ -106,8 +104,8 @@ function RoleForm({
     setName(role?.name || "")
     setDescription(role?.description || "")
     setPermissions((role?.permissions as Record<string, boolean>) || {})
-    setCollapsedGroups(new Set(PERMISSION_GROUPS.map((g) => g.key)))
-  }, [open, role])
+    setCollapsedGroups(new Set(groupKeys))
+  }, [open, role, groupKeys.join("|")])
 
   const createMutation = useMutation({
     mutationFn: (data: RoleCreate) =>
@@ -132,13 +130,119 @@ function RoleForm({
   const handleSave = () => {
     const data = { name, description, permissions }
     if (isEdit) {
-      updateMutation.mutate(canChangeName ? data : { description, permissions })
+      updateMutation.mutate(
+        canChangeName || !isSystemRole
+          ? data
+          : { description },
+      )
     } else {
       createMutation.mutate(data)
     }
   }
 
   const isPending = createMutation.isPending || updateMutation.isPending
+
+  const renderFeatureNode = (feature: FeatureNodePublic, depth = 0) => {
+    const permissionKeys = collectPermissionKeys(feature)
+    const allChecked =
+      permissionKeys.length > 0 &&
+      permissionKeys.every((key) => effectivePermissions[key])
+    const someChecked = permissionKeys.some((key) => effectivePermissions[key])
+    const collapsed = collapsedGroups.has(feature.key)
+    const inputId = `feature-${feature.key}`
+
+    if (feature.is_group) {
+      return (
+        <div key={feature.key}>
+          <div className="flex items-center gap-1" style={{ marginLeft: depth * 20 }}>
+            <button
+              type="button"
+              className="p-0.5 rounded hover:bg-accent transition-colors"
+              onClick={() =>
+                setCollapsedGroups((prev) => {
+                  const next = new Set(prev)
+                  if (next.has(feature.key)) {
+                    next.delete(feature.key)
+                  } else {
+                    next.add(feature.key)
+                  }
+                  return next
+                })
+              }
+            >
+              <ChevronDown
+                className={`size-3.5 text-muted-foreground transition-transform ${
+                  collapsed ? "-rotate-90" : ""
+                }`}
+              />
+            </button>
+            {permissionKeys.length > 0 ? (
+              <Checkbox
+                id={inputId}
+                checked={allChecked ? true : someChecked ? "indeterminate" : false}
+                disabled={isSystemRole}
+                onCheckedChange={(value) => {
+                  const checked = !!value
+                  setPermissions((prev) => {
+                    const next = { ...prev }
+                    permissionKeys.forEach((key) => {
+                      next[key] = checked
+                    })
+                    return next
+                  })
+                }}
+              />
+            ) : (
+              <span className="inline-block size-4" />
+            )}
+            <Label
+              htmlFor={permissionKeys.length > 0 ? inputId : undefined}
+              className="flex flex-1 cursor-pointer items-center gap-2 text-sm font-medium"
+            >
+              {feature.title}
+              {someChecked && !allChecked && (
+                <span className="text-xs font-normal text-muted-foreground">
+                  (部分选中)
+                </span>
+              )}
+            </Label>
+          </div>
+          {!collapsed && (
+            <div className="mt-1 space-y-1">
+              {(feature.children || []).map((child) => renderFeatureNode(child, depth + 1))}
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    const permissionKey = feature.permission_key || feature.key
+    return (
+      <div
+        key={feature.key}
+        className="flex items-center gap-2"
+        style={{ marginLeft: depth * 20 + 24 }}
+      >
+        <Checkbox
+          id={inputId}
+          checked={effectivePermissions[permissionKey] || false}
+          disabled={isSystemRole}
+          onCheckedChange={(value) =>
+            setPermissions((prev) => ({
+              ...prev,
+              [permissionKey]: !!value,
+            }))
+          }
+        />
+        <Label
+          htmlFor={inputId}
+          className="cursor-pointer text-sm text-muted-foreground"
+        >
+          {feature.title}
+        </Label>
+      </div>
+    )
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -169,101 +273,14 @@ function RoleForm({
           </div>
           <div className="grid gap-2">
             <Label>功能权限</Label>
-            <div className="space-y-1 border rounded-md p-3">
-              {PERMISSION_GROUPS.map((group) => {
-                const allChecked = group.children.every((k) => permissions[k])
-                const someChecked = group.children.some((k) => permissions[k])
-                const collapsed = collapsedGroups.has(group.key)
-                const groupInputId = `permission-group-${group.key}`
-                return (
-                  <div key={group.key}>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        className="p-0.5 rounded hover:bg-accent transition-colors"
-                        onClick={() =>
-                          setCollapsedGroups((prev) => {
-                            const next = new Set(prev)
-                            if (next.has(group.key)) {
-                              next.delete(group.key)
-                            } else {
-                              next.add(group.key)
-                            }
-                            return next
-                          })
-                        }
-                      >
-                        <ChevronDown
-                          className={`size-3.5 text-muted-foreground transition-transform ${
-                            collapsed ? "-rotate-90" : ""
-                          }`}
-                        />
-                      </button>
-                      <div className="flex flex-1 items-center gap-2">
-                        <Checkbox
-                          id={groupInputId}
-                          checked={
-                            allChecked
-                              ? true
-                              : someChecked
-                                ? "indeterminate"
-                                : false
-                          }
-                          onCheckedChange={(v) => {
-                            const checked = !!v
-                            setPermissions((p) => {
-                              const next = { ...p }
-                              group.children.forEach((k) => {
-                                next[k] = checked
-                              })
-                              return next
-                            })
-                          }}
-                        />
-                        <Label
-                          htmlFor={groupInputId}
-                          className="flex flex-1 cursor-pointer items-center gap-2 text-sm font-medium"
-                        >
-                          {group.label}
-                          {someChecked && !allChecked && (
-                            <span className="text-xs font-normal text-muted-foreground">
-                              (部分选中)
-                            </span>
-                          )}
-                        </Label>
-                      </div>
-                    </div>
-                    {!collapsed && (
-                      <div className="ml-10 mt-1 space-y-1">
-                        {group.children.map((key) => {
-                          const permissionInputId = `permission-${key}`
-                          return (
-                            <div key={key} className="flex items-center gap-2">
-                              <Checkbox
-                                id={permissionInputId}
-                                checked={permissions[key] || false}
-                                onCheckedChange={(v) =>
-                                  setPermissions((p) => ({
-                                    ...p,
-                                    [key]: !!v,
-                                  }))
-                                }
-                              />
-                              <Label
-                                htmlFor={permissionInputId}
-                                className="cursor-pointer text-sm text-muted-foreground"
-                              >
-                                {FEATURE_LABELS[key] || key}
-                              </Label>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
+            <div className="space-y-1 rounded-md border p-3">
+              {roleEditorTree.map((feature) => renderFeatureNode(feature))}
             </div>
+            {isSystemRole && (
+              <p className="text-xs text-muted-foreground">
+                系统管理员默认拥有全部权限，不能单独取消或修改。
+              </p>
+            )}
           </div>
         </div>
         <DialogFooter>
@@ -291,6 +308,22 @@ function Roles() {
     queryKey: ["roles"],
     queryFn: () => RolesService.listRoles(),
   })
+  const { data: featureTree = [] } = useQuery<FeatureNodePublic[]>({
+    queryKey: ["features", "tree"],
+    queryFn: () => FeaturesService.getFeatureTree(),
+  })
+  const roleEditorTree = filterFeatureTree(
+    featureTree,
+    (item) => !!item.show_in_role_editor,
+  )
+  const allPermissionKeys = Array.from(
+    new Set(
+      roleEditorTree.flatMap(function walk(feature): string[] {
+        const own = feature.permission_key ? [feature.permission_key] : []
+        return [...own, ...(feature.children || []).flatMap(walk)]
+      }),
+    ),
+  )
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => RolesService.deleteRole({ roleId: id }),
@@ -301,12 +334,24 @@ function Roles() {
     onError: (err) => toast.showErrorToast(String(err)),
   })
 
+  const permissionLabelMap = new Map<string, string>()
+  for (const feature of roleEditorTree) {
+    const stack = [feature]
+    while (stack.length > 0) {
+      const current = stack.pop()!
+      if (current.permission_key) {
+        permissionLabelMap.set(current.permission_key, current.title)
+      }
+      stack.push(...(current.children || []))
+    }
+  }
+
   return (
-    <div className="xbot-page">
-      <div className="xbot-page-header-row">
-        <div className="xbot-page-header">
-          <h1 className="xbot-page-title">角色管理</h1>
-          <p className="xbot-page-description">
+    <div className="app-page">
+      <div className="app-page-header-row">
+        <div className="app-page-header">
+          <h1 className="app-page-title">角色管理</h1>
+          <p className="app-page-description">
             管理角色权限与用户分配 · {roles?.length || 0} 个角色
           </p>
         </div>
@@ -321,7 +366,7 @@ function Roles() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {roles?.map((role) => (
           <Card key={role.id}>
             <CardHeader className="pb-2">
@@ -366,22 +411,29 @@ function Roles() {
               )}
             </CardHeader>
             <CardContent>
+              {(() => {
+                const displayPermissions = role.is_system
+                  ? Object.fromEntries(allPermissionKeys.map((key) => [key, true]))
+                  : role.permissions
+                const activePermissionKeys = Object.entries(displayPermissions || {})
+                  .filter(([, value]) => value)
+                  .map(([key]) => key)
+
+                return (
               <div className="flex flex-wrap gap-1">
-                {role.permissions &&
-                  Object.entries(role.permissions)
-                    .filter(([, v]) => v)
-                    .map(([key]) => (
+                    {activePermissionKeys.map((key) => (
                       <Badge key={key} variant="outline" className="text-xs">
-                        {FEATURE_LABELS[key] || key}
+                        {permissionLabelMap.get(key) || key}
                       </Badge>
                     ))}
-                {(!role.permissions ||
-                  !Object.values(role.permissions).some(Boolean)) && (
+                    {activePermissionKeys.length === 0 && (
                   <span className="text-xs text-muted-foreground">无权限</span>
-                )}
+                    )}
               </div>
+                )
+              })()}
               {role.users_count !== undefined && (
-                <p className="text-xs text-muted-foreground mt-3">
+                <p className="mt-3 text-xs text-muted-foreground">
                   {role.users_count} 个用户
                 </p>
               )}
@@ -399,6 +451,7 @@ function Roles() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         role={editingRole}
+        featureTree={featureTree}
       />
 
       <AlertDialog

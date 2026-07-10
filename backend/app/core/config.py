@@ -50,7 +50,7 @@ class Settings(BaseSettings):
                 extra.append(o.replace("localhost", "127.0.0.1"))
         return origins + extra
 
-    PROJECT_NAME: str = "XbotProject"
+    PROJECT_NAME: str = "Project Template"
     SENTRY_DSN: HttpUrl | None = None
     APP_TIMEZONE: str = "UTC"
 

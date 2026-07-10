@@ -13,6 +13,7 @@ from app.auth.schemas import (
 )
 from app.core import security
 from app.core.config import settings
+from app.features.service import get_assignable_permission_keys, get_default_route_for_permissions
 from app.login_records.service import create_login_record
 from app.roles.models import Role, UserProfile
 
@@ -95,11 +96,12 @@ async def refresh_token(session: AsyncSession, refresh: str) -> Token:
 async def get_profile(user: User, session: AsyncSession) -> UserPermissionsOut:
     permissions = await _get_user_permissions(user, session)
     role_name = await _get_user_role_name(user, session)
+    default_route = await get_default_route_for_permissions(session, permissions)
     return UserPermissionsOut(
         id=user.id, username=user.username, email=user.email,
         first_name=user.first_name or "", last_name=user.last_name or "",
         date_joined=user.date_joined,
-        role_name=role_name, permissions=permissions,
+        role_name=role_name, permissions=permissions, default_route=default_route,
     )
 
 
@@ -273,9 +275,9 @@ async def assign_role(
 # ── Helpers ─────────────────────────────────────────────────────────────
 
 async def _get_user_permissions(user: User, session: AsyncSession) -> dict:
-    from app.roles.models import FEATURE_PERMISSIONS
+    assignable_keys = await get_assignable_permission_keys(session)
     if user.is_superuser:
-        return {k: True for k in FEATURE_PERMISSIONS}
+        return {k: True for k in assignable_keys}
     result = await session.execute(
         select(UserProfile).where(UserProfile.user_id == user.id)
     )

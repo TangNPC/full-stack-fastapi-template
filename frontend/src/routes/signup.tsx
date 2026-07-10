@@ -51,7 +51,7 @@ export const Route = createFileRoute("/signup")({
   head: () => ({
     meta: [
       {
-        title: "创建账号 - XbotProject",
+        title: "创建账号 - Project Template",
       },
     ],
   }),

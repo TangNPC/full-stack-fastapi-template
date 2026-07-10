@@ -8,7 +8,7 @@ import { useEffect } from "react"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
-import type { LoginIn } from "@/client"
+import { ApiError, AuthService, type LoginIn } from "@/client"
 import { AuthLayout } from "@/components/Common/AuthLayout"
 import {
   Form,
@@ -22,6 +22,8 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
+import { getDefaultRouteFromProfile } from "@/lib/features"
+import { getFallbackRoute } from "@/lib/route-permissions"
 
 const AUTH_REDIRECT_MESSAGE_KEY = "auth_redirect_message"
 const AUTH_REDIRECT_IN_PROGRESS_KEY = "auth_redirect_in_progress"
@@ -40,15 +42,29 @@ export const Route = createFileRoute("/login")({
   component: Login,
   beforeLoad: async () => {
     if (isLoggedIn()) {
-      throw redirect({
-        to: "/",
-      })
+      try {
+        const profile = await AuthService.getProfile()
+        throw redirect({
+          to: getDefaultRouteFromProfile(getFallbackRoute(profile)),
+        })
+      } catch (error) {
+        if (error instanceof ApiError && [401, 403].includes(error.status)) {
+          localStorage.removeItem("access_token")
+          sessionStorage.removeItem(AUTH_REDIRECT_IN_PROGRESS_KEY)
+        } else if (
+          error &&
+          typeof error === "object" &&
+          "to" in error
+        ) {
+          throw error
+        }
+      }
     }
   },
   head: () => ({
     meta: [
       {
-        title: "登录 - XbotProject",
+        title: "登录 - Project Template",
       },
     ],
   }),
@@ -90,7 +106,7 @@ function Login() {
           className="flex flex-col gap-6"
         >
           <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="text-2xl font-bold">登录 XbotProject</h1>
+            <h1 className="text-2xl font-bold">登录 Project Template</h1>
           </div>
 
           <div className="grid gap-4">

@@ -4,7 +4,7 @@ export function Footer() {
   return (
     <footer className="border-t px-6 py-4">
       <p className="text-center text-sm text-muted-foreground sm:text-left">
-        XbotProject - {currentYear}
+        Project Template - {currentYear}
       </p>
     </footer>
   )

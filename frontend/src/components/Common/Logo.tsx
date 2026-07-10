@@ -21,7 +21,7 @@ export function Logo({
       )}
       aria-hidden="true"
     >
-      X
+      PT
     </span>
   )
 
@@ -33,7 +33,7 @@ export function Logo({
           variant === "responsive" && "group-data-[collapsible=icon]:hidden",
         )}
       >
-        XbotProject
+        Project Template
       </span>
     )
 

@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_layout/login-records")({
     await requirePermission("user_management")
   },
   head: () => ({
-    meta: [{ title: "登录记录 - XbotProject" }],
+    meta: [{ title: "登录记录 - Project Template" }],
   }),
 })
 
@@ -98,10 +98,10 @@ function LoginRecordsTable() {
 
 function LoginRecordsPage() {
   return (
-    <div className="xbot-page">
-      <div className="xbot-page-header">
-        <h1 className="xbot-page-title">登录记录</h1>
-        <p className="xbot-page-description">
+    <div className="app-page">
+      <div className="app-page-header">
+        <h1 className="app-page-title">登录记录</h1>
+        <p className="app-page-description">
           查看什么用户在什么时候以什么 ID 登录了系统
         </p>
       </div>

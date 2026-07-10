@@ -39,8 +39,8 @@ set -a
 source "${ENV_FILE}"
 set +a
 
-BACKEND_IMAGE="${DOCKER_IMAGE_BACKEND:-xbot-backend}:${TAG:-latest}"
-FRONTEND_IMAGE="${DOCKER_IMAGE_FRONTEND:-xbot-frontend}:${TAG:-latest}"
+BACKEND_IMAGE="${DOCKER_IMAGE_BACKEND:-template-backend}:${TAG:-latest}"
+FRONTEND_IMAGE="${DOCKER_IMAGE_FRONTEND:-template-frontend}:${TAG:-latest}"
 PYTHON_IMAGE="${PYTHON_IMAGE:-docker.m.daocloud.io/library/python:3.10-slim}"
 UV_IMAGE="${UV_IMAGE:-ghcr.nju.edu.cn/astral-sh/uv:0.9.26}"
 UV_INDEX_URL="${UV_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple}"
@@ -104,3 +104,4 @@ if [[ "${DEPLOY_MODE}" == "full" || "${DEPLOY_MODE}" == "app" || "${DEPLOY_MODE}
 fi
 
 echo "Local image build completed for mode: ${DEPLOY_MODE}"
+
