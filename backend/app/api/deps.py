@@ -2,8 +2,8 @@ from collections.abc import AsyncGenerator
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import InvalidTokenError
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession as SAAsyncSession
@@ -11,17 +11,19 @@ from sqlmodel import select
 
 from app.auth.models import User
 from app.auth.schemas import TokenPayload
+from app.api_tokens.service import get_user_by_api_token
 from app.core import security
 from app.core.config import settings
 from app.core.db import get_async_session
 from app.features.service import get_assignable_permission_keys
 from app.roles.models import Role, UserProfile
 
-reusable_oauth2 = OAuth2PasswordBearer(
-    tokenUrl=f"{settings.API_V1_STR}/auth/login"
-)
+reusable_oauth2 = HTTPBearer(auto_error=False)
 
-TokenDep = Annotated[str, Depends(reusable_oauth2)]
+TokenDep = Annotated[
+    HTTPAuthorizationCredentials | None,
+    Depends(reusable_oauth2),
+]
 
 
 # ── Async dependencies ─────────────────────────────────────────────────
@@ -30,19 +32,32 @@ AsyncSessionDep = Annotated[SAAsyncSession, Depends(get_async_session)]
 
 
 async def get_current_user_async(
-    session: AsyncSessionDep, token: TokenDep,
+    request: Request,
+    session: AsyncSessionDep,
+    token: TokenDep,
 ) -> User:
-    try:
-        payload = jwt.decode(
-            token, settings.jwt_secret, algorithms=[security.ALGORITHM]
-        )
-        token_data = TokenPayload(**payload)
-    except (InvalidTokenError, ValidationError):
+    request.state.api_token_permission_keys = None
+    if token is None or not token.credentials:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Could not validate credentials",
         )
-    user = await session.get(User, int(token_data.sub))
+    bearer_token = token.credentials
+    try:
+        payload = jwt.decode(
+            bearer_token, settings.jwt_secret, algorithms=[security.ALGORITHM]
+        )
+        token_data = TokenPayload(**payload)
+        user = await session.get(User, int(token_data.sub))
+    except (InvalidTokenError, ValidationError, ValueError, TypeError):
+        token_auth = await get_user_by_api_token(session, bearer_token)
+        if not token_auth:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Could not validate credentials",
+            )
+        user, token_permissions = token_auth
+        request.state.api_token_permission_keys = set(token_permissions)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     if not user.is_active:
@@ -55,8 +70,15 @@ CurrentUserAsync = Annotated[User, Depends(get_current_user_async)]
 
 def has_permission_async(permission_key: str):
     async def _check(
-        current_user: CurrentUserAsync, session: AsyncSessionDep,
+        request: Request,
+        current_user: CurrentUserAsync,
+        session: AsyncSessionDep,
     ) -> User:
+        token_permission_keys = getattr(request.state, "api_token_permission_keys", None)
+        if token_permission_keys is not None and permission_key not in token_permission_keys:
+            raise HTTPException(
+                status_code=403, detail=f"Missing token permission: {permission_key}"
+            )
         if current_user.is_superuser:
             return current_user
         result = await session.execute(
@@ -76,11 +98,17 @@ def has_permission_async(permission_key: str):
 
 
 async def get_user_permissions_async(
-    current_user: CurrentUserAsync, session: AsyncSessionDep,
+    request: Request,
+    current_user: CurrentUserAsync,
+    session: AsyncSessionDep,
 ) -> dict:
     assignable_keys = await get_assignable_permission_keys(session)
+    token_permission_keys = getattr(request.state, "api_token_permission_keys", None)
     if current_user.is_superuser:
-        return {k: True for k in assignable_keys}
+        permissions = {k: True for k in assignable_keys}
+        if token_permission_keys is not None:
+            return {k: True for k in assignable_keys if k in token_permission_keys}
+        return permissions
     result = await session.execute(
         select(UserProfile).where(UserProfile.user_id == current_user.id)
     )
@@ -88,7 +116,14 @@ async def get_user_permissions_async(
     if profile and profile.role_id:
         role = await session.get(Role, profile.role_id)
         if role:
-            return role.permissions
+            permissions = role.permissions
+            if token_permission_keys is not None:
+                return {
+                    key: True
+                    for key, value in (permissions or {}).items()
+                    if value and key in token_permission_keys
+                }
+            return permissions
     return {}
 
 

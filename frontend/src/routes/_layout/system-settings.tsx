@@ -1,17 +1,14 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
 
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import useCustomToast from "@/hooks/useCustomToast"
-import { requirePermission } from "@/lib/route-permissions"
 import {
-  getScreenshotSettings,
-  updateScreenshotSettings,
-} from "@/lib/system-settings"
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { requirePermission } from "@/lib/route-permissions"
 
 export const Route = createFileRoute("/_layout/system-settings")({
   component: SystemSettings,
@@ -22,115 +19,40 @@ export const Route = createFileRoute("/_layout/system-settings")({
 })
 
 function SystemSettings() {
-  const toast = useCustomToast()
-  const [jpegQuality, setJpegQuality] = useState("96")
-
-  const {
-    data: screenshotSettings,
-    isLoading,
-    refetch,
-  } = useQuery({
-    queryKey: ["system-settings", "screenshot"],
-    queryFn: getScreenshotSettings,
-  })
-
-  useEffect(() => {
-    if (screenshotSettings) {
-      setJpegQuality(String(screenshotSettings.jpeg_quality))
-    }
-  }, [screenshotSettings])
-
-  const saveMutation = useMutation({
-    mutationFn: (quality: number) => updateScreenshotSettings(quality),
-    onSuccess: async (data) => {
-      setJpegQuality(String(data.jpeg_quality))
-      toast.showSuccessToast?.("截图质量已保存")
-      await refetch()
-    },
-    onError: (error) => {
-      toast.showErrorToast(String(error))
-    },
-  })
-
-  const handleSave = () => {
-    const quality = Number(jpegQuality)
-    if (!Number.isInteger(quality) || quality < 1 || quality > 100) {
-      toast.showErrorToast("JPEG 质量必须是 1 到 100 的整数")
-      return
-    }
-    saveMutation.mutate(quality)
-  }
-
   return (
     <div className="app-page">
       <div className="app-page-header">
         <h1 className="app-page-title">系统设置</h1>
-        <p className="app-page-description">系统配置与全局参数管理</p>
+        <p className="app-page-description">模板级配置、环境说明与后续扩展入口</p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>图片质量</CardTitle>
+          <CardTitle>当前状态</CardTitle>
+          <CardDescription>
+            这里保留为通用模板设置页，不再放与具体业务无关的伪配置项。
+          </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:max-w-md">
-          <div className="grid gap-2">
-            <Label htmlFor="jpegQuality">JPEG 质量</Label>
-            <Input
-              id="jpegQuality"
-              type="number"
-              min={1}
-              max={100}
-              step={1}
-              value={jpegQuality}
-              onChange={(e) => setJpegQuality(e.target.value)}
-              disabled={isLoading || saveMutation.isPending}
-            />
-            <p className="text-sm text-muted-foreground">
-              用于控制服务器生成 JPEG 图片时的默认压缩质量。
-              数值越高越清晰，也越占带宽和存储空间。
-            </p>
-            {screenshotSettings?.updated_at ? (
-              <p className="text-xs text-muted-foreground">
-                最近更新：
-                {new Date(screenshotSettings.updated_at).toLocaleString(
-                  "zh-CN",
-                  { hour12: false },
-                )}
-              </p>
-            ) : null}
-          </div>
-          <div className="flex items-center gap-3">
-            <Button
-              onClick={handleSave}
-              disabled={isLoading || saveMutation.isPending}
-            >
-              {saveMutation.isPending ? "保存中..." : "保存设置"}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => void refetch()}
-              disabled={isLoading || saveMutation.isPending}
-            >
-              刷新
-            </Button>
-          </div>
+        <CardContent className="flex flex-wrap gap-2">
+          <Badge>基础模板</Badge>
+          <Badge variant="secondary">权限系统已接入数据库</Badge>
+          <Badge variant="secondary">API 令牌已启用</Badge>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>系统信息</CardTitle>
+          <CardTitle>扩展建议</CardTitle>
+          <CardDescription>
+            后续如果有真实需求，再把设置项放回这里，而不是预留无意义字段。
+          </CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
-            <div>
-              <span className="text-muted-foreground">版本</span>
-              <p className="font-medium">1.0.0</p>
-            </div>
-            <div>
-              <span className="text-muted-foreground">前端端口</span>
-              <p className="font-medium">5173</p>
-            </div>
+        <CardContent className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-2">
+          <div className="rounded-lg border bg-muted/20 p-4">
+            可放入：站点名称、Logo、默认语言、时区等全局配置
+          </div>
+          <div className="rounded-lg border bg-muted/20 p-4">
+            可放入：Webhook、API Key 策略、令牌有效期策略等集成配置
           </div>
         </CardContent>
       </Card>

@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.api_tokens.router import router as api_tokens_router
 from app.auth.router import router as auth_router
 from app.auth.users_router import router as users_router
 from app.dashboard.router import router as dashboard_router
@@ -11,6 +12,7 @@ from app.api.routes.utils import router as utils_router
 
 api_router = APIRouter()
 api_router.include_router(auth_router)
+api_router.include_router(api_tokens_router)
 api_router.include_router(users_router)
 api_router.include_router(login_records_router)
 api_router.include_router(roles_router)

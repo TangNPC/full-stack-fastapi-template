@@ -3,7 +3,60 @@
 import type { CancelablePromise } from './core/CancelablePromise';
 import { OpenAPI } from './core/OpenAPI';
 import { request as __request } from './core/request';
-import type { AuthRegisterData, AuthRegisterResponse, AuthLoginData, AuthLoginResponse, AuthRefreshTokenData, AuthRefreshTokenResponse, AuthGetProfileResponse, AuthUpdateProfileData, AuthUpdateProfileResponse, AuthDeleteProfileResponse, AuthChangePasswordData, AuthChangePasswordResponse, AuthGetPermissionsResponse, DashboardGetDashboardResponse, FeaturesGetFeatureTreeResponse, LoginRecordsListLoginRecordsData, LoginRecordsListLoginRecordsResponse, RolesListRolesResponse, RolesCreateRoleData, RolesCreateRoleResponse, RolesGetRoleData, RolesGetRoleResponse, RolesUpdateRoleData, RolesUpdateRoleResponse, RolesDeleteRoleData, RolesDeleteRoleResponse, SystemSettingsGetScreenshotSettingsResponse, SystemSettingsUpdateScreenshotSettingsData, SystemSettingsUpdateScreenshotSettingsResponse, UsersListUsersResponse, UsersCreateUserData, UsersCreateUserResponse, UsersUpdateUserData, UsersUpdateUserResponse, UsersDeleteUserData, UsersDeleteUserResponse, UsersAssignRoleData, UsersAssignRoleResponse, UtilsHealthCheckResponse, UtilsGetAppTimezoneResponse } from './types.gen';
+import type { ApiTokensListApiTokensResponse, ApiTokensCreateApiTokenData, ApiTokensCreateApiTokenResponse, ApiTokensRevokeApiTokenData, ApiTokensRevokeApiTokenResponse, AuthRegisterData, AuthRegisterResponse, AuthLoginData, AuthLoginResponse, AuthRefreshTokenData, AuthRefreshTokenResponse, AuthGetProfileResponse, AuthUpdateProfileData, AuthUpdateProfileResponse, AuthDeleteProfileResponse, AuthChangePasswordData, AuthChangePasswordResponse, AuthGetPermissionsResponse, DashboardGetDashboardResponse, FeaturesGetFeatureTreeResponse, LoginRecordsListLoginRecordsData, LoginRecordsListLoginRecordsResponse, RolesListRolesResponse, RolesCreateRoleData, RolesCreateRoleResponse, RolesGetRoleData, RolesGetRoleResponse, RolesUpdateRoleData, RolesUpdateRoleResponse, RolesDeleteRoleData, RolesDeleteRoleResponse, SystemSettingsGetScreenshotSettingsResponse, SystemSettingsUpdateScreenshotSettingsData, SystemSettingsUpdateScreenshotSettingsResponse, UsersListUsersResponse, UsersCreateUserData, UsersCreateUserResponse, UsersUpdateUserData, UsersUpdateUserResponse, UsersDeleteUserData, UsersDeleteUserResponse, UsersAssignRoleData, UsersAssignRoleResponse, UtilsHealthCheckResponse, UtilsGetAppTimezoneResponse } from './types.gen';
+
+export class ApiTokensService {
+    /**
+     * List Api Tokens
+     * @returns ApiTokenPublic Successful Response
+     * @throws ApiError
+     */
+    public static listApiTokens(): CancelablePromise<ApiTokensListApiTokensResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/api-tokens'
+        });
+    }
+    
+    /**
+     * Create Api Token
+     * @param data The data for the request.
+     * @param data.requestBody
+     * @returns ApiTokenCreateResult Successful Response
+     * @throws ApiError
+     */
+    public static createApiToken(data: ApiTokensCreateApiTokenData): CancelablePromise<ApiTokensCreateApiTokenResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/api-tokens',
+            body: data.requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+    
+    /**
+     * Revoke Api Token
+     * @param data The data for the request.
+     * @param data.tokenId
+     * @returns ApiTokenPublic Successful Response
+     * @throws ApiError
+     */
+    public static revokeApiToken(data: ApiTokensRevokeApiTokenData): CancelablePromise<ApiTokensRevokeApiTokenResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/api-tokens/{token_id}/revoke',
+            path: {
+                token_id: data.tokenId
+            },
+            errors: {
+                422: 'Validation Error'
+            }
+        });
+    }
+}
 
 export class AuthService {
     /**

@@ -30,9 +30,11 @@ async def refresh_token(session: AsyncSessionDep, refresh: str = ""):
 
 @router.get("/profile", response_model=UserPermissionsOut)
 async def get_profile(
-    current_user: CurrentUserAsync, session: AsyncSessionDep,
+    request: Request,
+    current_user: CurrentUserAsync,
+    session: AsyncSessionDep,
 ):
-    return await service.get_profile(current_user, session)
+    return await service.get_profile(current_user, session, request=request)
 
 
 @router.patch("/profile", response_model=UserPublic)
@@ -60,9 +62,11 @@ async def change_password(
 
 @router.get("/permissions", response_model=UserPermissionsOut)
 async def get_permissions(
-    current_user: CurrentUserAsync, session: AsyncSessionDep,
+    request: Request,
+    current_user: CurrentUserAsync,
+    session: AsyncSessionDep,
 ):
-    return await service.get_permissions(current_user, session)
+    return await service.get_permissions(current_user, session, request=request)
 
 
 @router.delete("/profile", response_model=Message)

@@ -14,6 +14,7 @@ const permissionRoutes: Array<{
 }> = [
   { key: "dashboard", to: "/" },
   { key: "account", to: "/settings" },
+  { key: "api_tokens", to: "/api-tokens" },
   { key: "user_management", to: "/admin" },
   { key: "role_management", to: "/roles" },
   { key: "settings", to: "/system-settings" },

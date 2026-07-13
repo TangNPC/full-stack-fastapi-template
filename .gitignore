@@ -55,6 +55,7 @@ client/xbot_client.log
 client/.pending_messages.jsonl
 
 # Local backups / dumps / temp files
+tmp-logs/
 *.bak
 *.tmp
 *.temp

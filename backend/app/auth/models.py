@@ -7,6 +7,7 @@ from sqlmodel import Field, Relationship, SQLModel
 from app.core.time import now_in_app_timezone
 
 if TYPE_CHECKING:
+    from app.api_tokens.models import ApiToken
     from app.login_records.models import LoginRecord
     from app.roles.models import UserProfile
 
@@ -39,4 +40,5 @@ class User(SQLModel, table=True):
         back_populates="user",
         sa_relationship_kwargs={"uselist": False},
     )
+    api_tokens: list["ApiToken"] = Relationship(back_populates="user")
     login_records: list["LoginRecord"] = Relationship(back_populates="user")

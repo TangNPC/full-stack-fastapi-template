@@ -126,5 +126,16 @@ DEFAULT_FEATURE_DEFINITIONS: list[dict[str, object]] = [
         "is_group": False,
         "show_in_role_editor": True,
     },
+    {
+        "key": "api_tokens",
+        "title": "API 令牌",
+        "path": "/api-tokens",
+        "icon": "KeyRound",
+        "parent_key": "account_group",
+        "permission_key": "api_tokens",
+        "nav_location": "project",
+        "sort_order": 33,
+        "is_group": False,
+        "show_in_role_editor": True,
+    },
 ]
-

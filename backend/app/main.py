@@ -4,6 +4,8 @@ from starlette.middleware.cors import CORSMiddleware
 
 from app.api.main import api_router
 from app.core.config import settings
+from app.core.db import engine, init_db
+from sqlmodel import Session
 
 
 def custom_generate_unique_id(route: APIRoute) -> str:
@@ -42,3 +44,9 @@ if settings.all_cors_origins:
     )
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
+
+
+@app.on_event("startup")
+def bootstrap_defaults() -> None:
+    with Session(engine) as session:
+        init_db(session)

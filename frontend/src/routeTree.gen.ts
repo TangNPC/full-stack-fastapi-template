@@ -20,6 +20,7 @@ import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 import { Route as LayoutRolesRouteImport } from './routes/_layout/roles'
 import { Route as LayoutLoginRecordsRouteImport } from './routes/_layout/login-records'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
+import { Route as LayoutApiTokensRouteImport } from './routes/_layout/api-tokens'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 
 const SignupRoute = SignupRouteImport.update({
@@ -76,6 +77,11 @@ const LayoutItemsRoute = LayoutItemsRouteImport.update({
   path: '/items',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutApiTokensRoute = LayoutApiTokensRouteImport.update({
+  id: '/api-tokens',
+  path: '/api-tokens',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutAdminRoute = LayoutAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
@@ -89,6 +95,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
+  '/api-tokens': typeof LayoutApiTokensRoute
   '/items': typeof LayoutItemsRoute
   '/login-records': typeof LayoutLoginRecordsRoute
   '/roles': typeof LayoutRolesRoute
@@ -101,6 +108,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/admin': typeof LayoutAdminRoute
+  '/api-tokens': typeof LayoutApiTokensRoute
   '/items': typeof LayoutItemsRoute
   '/login-records': typeof LayoutLoginRecordsRoute
   '/roles': typeof LayoutRolesRoute
@@ -116,6 +124,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/_layout/admin': typeof LayoutAdminRoute
+  '/_layout/api-tokens': typeof LayoutApiTokensRoute
   '/_layout/items': typeof LayoutItemsRoute
   '/_layout/login-records': typeof LayoutLoginRecordsRoute
   '/_layout/roles': typeof LayoutRolesRoute
@@ -132,6 +141,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/admin'
+    | '/api-tokens'
     | '/items'
     | '/login-records'
     | '/roles'
@@ -144,6 +154,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/admin'
+    | '/api-tokens'
     | '/items'
     | '/login-records'
     | '/roles'
@@ -158,6 +169,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/signup'
     | '/_layout/admin'
+    | '/_layout/api-tokens'
     | '/_layout/items'
     | '/_layout/login-records'
     | '/_layout/roles'
@@ -253,6 +265,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutItemsRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/api-tokens': {
+      id: '/_layout/api-tokens'
+      path: '/api-tokens'
+      fullPath: '/api-tokens'
+      preLoaderRoute: typeof LayoutApiTokensRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/admin': {
       id: '/_layout/admin'
       path: '/admin'
@@ -265,6 +284,7 @@ declare module '@tanstack/react-router' {
 
 interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
+  LayoutApiTokensRoute: typeof LayoutApiTokensRoute
   LayoutItemsRoute: typeof LayoutItemsRoute
   LayoutLoginRecordsRoute: typeof LayoutLoginRecordsRoute
   LayoutRolesRoute: typeof LayoutRolesRoute
@@ -275,6 +295,7 @@ interface LayoutRouteChildren {
 
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
+  LayoutApiTokensRoute: LayoutApiTokensRoute,
   LayoutItemsRoute: LayoutItemsRoute,
   LayoutLoginRecordsRoute: LayoutLoginRecordsRoute,
   LayoutRolesRoute: LayoutRolesRoute,

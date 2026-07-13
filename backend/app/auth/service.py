@@ -93,8 +93,12 @@ async def refresh_token(session: AsyncSession, refresh: str) -> Token:
     return Token(access_token=access_token, refresh_token=refresh_token_new)
 
 
-async def get_profile(user: User, session: AsyncSession) -> UserPermissionsOut:
-    permissions = await _get_user_permissions(user, session)
+async def get_profile(
+    user: User,
+    session: AsyncSession,
+    request: Request | None = None,
+) -> UserPermissionsOut:
+    permissions = await _get_user_permissions(user, session, request=request)
     role_name = await _get_user_role_name(user, session)
     default_route = await get_default_route_for_permissions(session, permissions)
     return UserPermissionsOut(
@@ -137,8 +141,12 @@ async def change_password(
     return Message(message="密码修改成功")
 
 
-async def get_permissions(user: User, session: AsyncSession) -> UserPermissionsOut:
-    return await get_profile(user, session)
+async def get_permissions(
+    user: User,
+    session: AsyncSession,
+    request: Request | None = None,
+) -> UserPermissionsOut:
+    return await get_profile(user, session, request=request)
 
 
 async def delete_profile(user: User, session: AsyncSession) -> Message:
@@ -274,10 +282,20 @@ async def assign_role(
 
 # ── Helpers ─────────────────────────────────────────────────────────────
 
-async def _get_user_permissions(user: User, session: AsyncSession) -> dict:
+async def _get_user_permissions(
+    user: User,
+    session: AsyncSession,
+    request: Request | None = None,
+) -> dict:
     assignable_keys = await get_assignable_permission_keys(session)
+    token_permission_keys = None
+    if request is not None:
+        token_permission_keys = getattr(request.state, "api_token_permission_keys", None)
     if user.is_superuser:
-        return {k: True for k in assignable_keys}
+        permissions = {k: True for k in assignable_keys}
+        if token_permission_keys is not None:
+            return {k: True for k in assignable_keys if k in token_permission_keys}
+        return permissions
     result = await session.execute(
         select(UserProfile).where(UserProfile.user_id == user.id)
     )
@@ -285,6 +303,12 @@ async def _get_user_permissions(user: User, session: AsyncSession) -> dict:
     if profile and profile.role_id:
         role = await session.get(Role, profile.role_id)
         if role:
+            if token_permission_keys is not None:
+                return {
+                    key: True
+                    for key, value in (role.permissions or {}).items()
+                    if value and key in token_permission_keys
+                }
             return role.permissions
     return {}
 

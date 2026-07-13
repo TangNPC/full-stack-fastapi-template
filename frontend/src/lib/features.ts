@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react"
 import {
+  KeyRound,
   LayoutDashboard,
   Settings,
   Shield,
@@ -10,6 +11,7 @@ import type { FeatureNodePublic } from "@/client"
 
 const iconMap: Record<string, LucideIcon> = {
   LayoutDashboard,
+  KeyRound,
   Settings,
   Shield,
   UserCog,
